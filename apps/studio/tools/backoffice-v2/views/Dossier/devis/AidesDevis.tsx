@@ -4,7 +4,8 @@
  * « Appliquer la grille » (montant) et « Proposer un délai » (prochaine clôture).
  * Chacune montre sa proposition dans une petite carte avec « Utiliser » /
  * « Ignorer ». Aucun appel d'IA, aucun prix inventé : sans prix de grille, sans
- * volume lisible ou sans rotation à venir, l'aide n'est pas affichée.
+ * volume lisible (ou poids déclaré, pour une ligne au kg) ou sans rotation à
+ * venir, l'aide n'est pas affichée.
  */
 import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';

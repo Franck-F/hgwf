@@ -14,6 +14,7 @@
 // Module pur (aucun import de Sanity) : testé par test/suggestion.test.js.
 
 import { TAUX_TVA } from './montant.js';
+import { formaterPoids } from './poids.js';
 
 export const CHAMPS_SUGGESTION = ['descriptionPrestation', 'montant', 'delaiEstime', 'notes', 'reponse'];
 
@@ -85,11 +86,11 @@ const CONSIGNES = {
   descriptionPrestation: [
     'Rédige la « Description de la prestation » COMPLÈTE qui figurera sur le devis remis au client. Texte brut, lignes courtes, dans cet ordre :',
     '1) Une phrase d’objet : le service, le mode et le trajet (port ou lieu de départ → destination), en t’inspirant du modèle de description de la fiche.',
-    '2) « Marchandise : » nature des biens et volume ou quantité déclarés (colis et dimensions s’ils sont donnés).',
+    '2) « Marchandise : » nature des biens, volume ou quantité et poids déclarés (colis et dimensions s’ils sont donnés).',
     '3) « Comprend : » ce que la fiche indique comme compris ; l’enlèvement à domicile ou le dépôt à Rosny-sous-Bois seulement si la demande le mentionne.',
     '4) « Ne comprend pas : » d’après la fiche.',
     '5) « Documents à fournir : » d’après la fiche.',
-    '6) « Conditions : » la base du prix (volume ou quantité déclarés, révision en cas d’écart constaté) et le délai indicatif de la fiche pour cette destination.',
+    '6) « Conditions : » la base du prix (volume, poids ou quantité déclarés, révision en cas d’écart constaté) et le délai indicatif de la fiche pour cette destination.',
     'Aucun prix, aucun montant. N’invente rien : une information absente de la demande s’écrit « à confirmer » (ex. « Port de départ : à confirmer, Le Havre ou Fos/Marseille ») et devient une question dans « infosClient ».',
     '« infosClient » : les questions à poser au client pour établir un devis exact, tirées des « Informations à obtenir » de la fiche et de ce que la description laisse « à confirmer », UNIQUEMENT pour ce que la demande ne renseigne pas déjà. Une question par élément, au vouvoiement, courte, 6 au maximum. Liste vide si la demande est complète.',
     '« manques » : ce qui manque côté équipe (prix, fiche incomplète), jamais adressé au client.',
@@ -103,11 +104,11 @@ const CONSIGNES = {
     'Commence exactement par « Bonjour, » (sans nom : l’équipe l’ajoute) et termine par « Cordialement, » puis « L’équipe HGWF Cargo » sur la ligne suivante.',
     'Réponds à ses questions avec les seules informations de la demande, de l’état du dossier et de la fiche service. Ce que tu ne sais pas, dis que l’équipe revient vers lui rapidement ; n’annonce aucun prix, aucune date ferme.',
     'Si le client vient d’apporter ce qui manquait pour chiffrer, remercie-le et annonce que son devis lui sera transmis très prochainement.',
-    '« devisPossible » : true si la demande et ses réponses suffisent maintenant à établir le devis (service, trajet, volume ou quantité connus), false sinon.',
+    '« devisPossible » : true si la demande et ses réponses suffisent maintenant à établir le devis (service, trajet, volume, poids ou quantité connus selon ce que la fiche exige), false sinon.',
     '« manques » : ce qu’il manque encore pour établir le devis (pour l’équipe, jamais pour le client). Liste vide si rien ne manque.',
   ].join('\n'),
   montant:
-    'Propose le montant HT du devis à partir de la grille tarifaire de la fiche et du volume ou de la quantité de la demande. Détaille le calcul ligne par ligne dans « calcul » (quantité × prix unitaire = sous-total). N’utilise QUE des prix présents dans la grille : si un prix nécessaire est « PRIX NON RENSEIGNÉ », ou si la quantité est inconnue ou ambiguë, montantHT = null et explique pourquoi dans « manques ». Taux de TVA : 0 pour un transport lié à l’export (Outre-mer et étranger), 20 pour une prestation en France métropolitaine ; null si tu ne peux pas trancher.',
+    'Propose le montant HT du devis à partir de la grille tarifaire de la fiche et du volume, du poids ou de la quantité de la demande, selon l’unité de chaque ligne (m³, kg…). Détaille le calcul ligne par ligne dans « calcul » (quantité × prix unitaire = sous-total). N’utilise QUE des prix présents dans la grille : si un prix nécessaire est « PRIX NON RENSEIGNÉ », ou si la quantité est inconnue ou ambiguë, montantHT = null et explique pourquoi dans « manques ». Taux de TVA : 0 pour un transport lié à l’export (Outre-mer et étranger), 20 pour une prestation en France métropolitaine ; null si tu ne peux pas trancher.',
 };
 
 const SCHEMA_TEXTE = {
@@ -171,6 +172,7 @@ export function construireRequete({ champ, demande, fiche, rotations = [], messa
     `Type d’envoi : ${demande?.typeEnvoi || 'non précisé'}`,
     `Destination : ${demande?.destination || 'non précisée'}`,
     `Volume / quantité : ${demande?.volume || 'non précisé'}`,
+    `Poids déclaré : ${typeof demande?.poidsKg === 'number' ? formaterPoids(demande.poidsKg) : 'non précisé'}`,
     `Message du client (anonymisé) : ${anonymiser(demande?.message) || '(aucun)'}`,
     '',
     ficheEnTexte(fiche),

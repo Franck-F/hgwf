@@ -19,6 +19,7 @@ export type DemandePdf = Facturation & {
   typeEnvoi?: string;
   destination?: string;
   volume?: string;
+  poidsKg?: number;
   recueLe?: string;
   message?: string;
   // montantHT (euros) et tauxTVA (%) font foi ; montantDevis est l'ancienne

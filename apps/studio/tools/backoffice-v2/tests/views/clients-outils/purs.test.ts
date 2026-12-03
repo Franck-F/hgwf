@@ -156,6 +156,14 @@ describe('export des dossiers', () => {
     expect(cellules.some((c) => /^\d{4}-\d{2}-\d{2}T?/.test(c))).toBe(false);
   });
 
+  it('écrit le poids déclaré en nombre de kilos, et rien sans poids', () => {
+    const pese = dossierDemande({ _id: 'p', reference: 'DEV-2612-001', poidsKg: 1250 }, 'p');
+    const feuille = construireFeuille([pese, dossierDemande({ _id: 'q', reference: 'DEV-2612-002' }, 'q')]);
+    const i = feuille[0]!.indexOf('Poids (kg)');
+    expect(feuille.find((l) => l[0] === 'DEV-2612-001')![i]).toBe(1250);
+    expect(feuille.find((l) => l[0] === 'DEV-2612-002')![i]).toBe('');
+  });
+
   it('trie les références les plus récentes d’abord et garde la phase en clair', () => {
     const feuille = construireFeuille([
       dossierDemande({ _id: 'a', reference: 'DEV-2610-001' }, 'a'),

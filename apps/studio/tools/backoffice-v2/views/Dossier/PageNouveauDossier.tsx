@@ -2,7 +2,7 @@
 /**
  * Mode création de la page Dossier (`#/dossier/nouveau`, 4.3) : une demande
  * reçue au téléphone. Fenêtre minimale (nom, téléphone ou e-mail, type
- * d'envoi, destination, volume, message). Crée une demande déjà prise en
+ * d'envoi, destination, volume, poids, message). Crée une demande déjà prise en
  * charge (statut 1), sans accusé de réception, puis ouvre le dossier.
  */
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import { creerDossierManuel } from '../../actions/demande';
 import { useRoute, useToasts } from '../../app/Contexte';
 import { useMagasin } from '../../data/magasin';
 import type { NouveauDossierSaisie } from '../../domaine/contrats';
-import { Bouton, Carte, Liste, Saisie, ZoneTexte } from '../../ui';
+import { Bouton, Carte, Liste, Montant, Saisie, ZoneTexte } from '../../ui';
 import { useContexteEcritureDossier } from './contexteEcriture';
 import { texteEchec } from './ContexteDossier';
 import { useGardeQuitter } from './useGardeQuitter';
@@ -34,10 +34,12 @@ export function PageNouveauDossier(): ReactElement {
   const { recharger } = useMagasin();
   const ctx = useContexteEcritureDossier();
   const [saisie, setSaisie] = useState(VIDE);
+  // Nombre, à part des textes : le champ Montant lit la virgule et rend null si vide.
+  const [poidsKg, setPoidsKg] = useState<number | null>(null);
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [enCours, setEnCours] = useState(false);
 
-  const modifie = Object.values(saisie).some((v) => v.trim() !== '');
+  const modifie = Object.values(saisie).some((v) => v.trim() !== '') || poidsKg !== null;
   const garde = useGardeQuitter(modifie && !enCours);
 
   const champ = (nom: keyof typeof VIDE) => (valeur: string) => {
@@ -67,6 +69,7 @@ export function PageNouveauDossier(): ReactElement {
       ...(saisie.telephone.trim() ? { telephone: saisie.telephone.trim() } : {}),
       ...(saisie.email.trim() ? { email: saisie.email.trim() } : {}),
       ...(saisie.volume.trim() ? { volume: saisie.volume.trim() } : {}),
+      ...(poidsKg !== null && poidsKg > 0 ? { poidsKg } : {}),
       ...(saisie.message.trim() ? { message: saisie.message.trim() } : {}),
     };
     const r = await creerDossierManuel(ctx, donnees);
@@ -102,6 +105,7 @@ export function PageNouveauDossier(): ReactElement {
           />
           <Saisie etiquette="Destination" requis valeur={saisie.destination} erreur={erreurs.destination} onChange={champ('destination')} />
           <Saisie etiquette="Volume" valeur={saisie.volume} onChange={champ('volume')} />
+          <Montant etiquette="Poids" unite="kg" valeur={poidsKg} onChange={setPoidsKg} />
         </div>
         <ZoneTexte etiquette="Message du client" valeur={saisie.message} lignes={4} onChange={champ('message')} />
         <div className="bo-rangee">

@@ -84,6 +84,13 @@ export const demandeDevis = defineType({
     }),
     defineField({ name: 'destination', title: 'Destination', type: 'string' }),
     defineField({ name: 'volume', title: 'Volume estimé', type: 'string' }),
+    defineField({
+      name: 'poidsKg',
+      title: 'Poids estimé (kg)',
+      type: 'number',
+      validation: (r) => r.min(0),
+      description: 'Déclaré par le client dans le formulaire (facultatif depuis le 03/12/2026).',
+    }),
     defineField({ name: 'recueLe', title: 'Reçue le (JJ/MM/AAAA)', type: 'string' }),
     defineField({
       name: 'statut',

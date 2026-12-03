@@ -6,7 +6,7 @@
 import { avecVerrou } from '../data/activite';
 import { REQUETE_REFERENCES } from '../data/requetes';
 import type { ContexteEcriture, Resultat, VerbesActions } from '../domaine/contrats';
-import { formaterDateHeure } from '../domaine/format';
+import { formaterDateHeure, poidsDeclare } from '../domaine/format';
 import { DEMANDE } from '../domaine/statuts';
 import { echec, MESSAGE_OCCUPE, traduireErreur } from './ecriture';
 import { executerClientARepondu } from './notifications';
@@ -85,6 +85,7 @@ async function creer(
     const lu = await ctx.client.fetch<{ demandes?: { reference?: string }[] } | null>(REQUETE_REFERENCES);
     const connues = (lu?.demandes ?? []).map((d) => d.reference);
     const volume = saisie.volume?.trim();
+    const poidsKg = poidsDeclare(saisie.poidsKg);
     const message = saisie.message?.trim();
     const contenu = {
       clientNom: nom,
@@ -94,6 +95,7 @@ async function creer(
       typeEnvoi: saisie.typeEnvoi.trim(),
       destination: saisie.destination.trim(),
       ...(volume ? { volume } : {}),
+      ...(poidsKg !== null ? { poidsKg } : {}),
       ...(message ? { message } : {}),
     };
     // La lecture des références n'est pas transactionnelle : deux personnes qui créent à quelques secondes

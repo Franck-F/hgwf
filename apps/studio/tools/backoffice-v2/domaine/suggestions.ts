@@ -1,16 +1,16 @@
 /**
  * Aides déterministes du devis (4.3) : jamais écrites d'office, aucun prix
  * inventé, aucun appel d'IA. Le seul montant proposé vient de la grille de la
- * fiche service ; sans prix renseigné ou sans volume lisible, rien n'est
- * proposé.
+ * fiche service ; sans prix renseigné ou sans volume lisible (ni poids
+ * déclaré pour une ligne au kg), rien n'est proposé.
  */
 import { debutDeJour } from './echeances';
-import { formaterJourMois, lireDatesRotation, lireVolume } from './format';
+import { formaterJourMois, formaterPoids, lireDatesRotation, lireVolume, poidsDeclare } from './format';
 import type { Demande, Fiche, ProchaineCloture, Rotation } from './types';
 
 export interface PropositionGrille {
   montantHT: number;
-  /** « 8 m³ × 400 € = 3 200 € HT » : le détail du calcul est montré. */
+  /** « 8 m³ × 400 € = 3 200 € HT » ou « 120 kg × 4 € = 480 € HT » : le détail du calcul est montré. */
   detail: string;
 }
 
@@ -30,26 +30,52 @@ function eurosCourts(n: number): string {
 
 const nombreCourt = (n: number) => String(n).replace('.', ',');
 
-/** Une ligne de grille au mètre cube. */
-const estLigneM3 = (unite: string | undefined) => /m\s?[³3]/i.test(unite ?? '');
+/**
+ * Les unités de grille qu'une demande sait quantifier : le volume (texte libre,
+ * lu par `lireVolume`) et, depuis le 03/12/2026, le poids déclaré en kg.
+ */
+const UNITES: {
+  estLigne: (unite: string | undefined) => boolean;
+  quantite: (d: Demande) => number | null;
+  afficher: (q: number) => string;
+}[] = [
+  {
+    estLigne: (u) => /m\s?[³3]/i.test(u ?? ''),
+    quantite: (d) => lireVolume(d.volume),
+    afficher: (q) => `${nombreCourt(q)}${NBSP}m³`,
+  },
+  {
+    estLigne: (u) => /\bkg\b|\bkilo/i.test(u ?? ''),
+    quantite: (d) => poidsDeclare(d.poidsKg),
+    afficher: formaterPoids,
+  },
+];
+
+const prixValide = (p: unknown): p is number => typeof p === 'number' && Number.isFinite(p) && p > 0;
 
 /**
- * `null` si la fiche n'a pas de prix de grille au m³, si plusieurs lignes au
- * m³ se disputent (ambigu : on n'invente pas) ou si le volume est illisible.
+ * Quantité × prix, quand exactement UNE ligne de grille s'applique : une ligne
+ * au m³ avec un volume lisible, ou une ligne au kg avec un poids déclaré.
+ * `null` sans fiche, sans prix, sans quantité, ou si plusieurs lignes se
+ * disputent (deux prix au m³, ou un au m³ et un au kg : la règle qui
+ * départagerait n'est écrite nulle part, on n'invente pas).
  */
 export function appliquerGrille(demande: Demande, fiche: Fiche | null): PropositionGrille | null {
   if (!fiche) return null;
-  const volume = lireVolume(demande.volume);
-  if (volume === null) return null;
-  const lignes = (fiche.grille ?? []).filter(
-    (l) => estLigneM3(l.unite) && typeof l.prixHT === 'number' && Number.isFinite(l.prixHT) && l.prixHT > 0,
-  );
-  const ligne = lignes.length === 1 ? lignes[0] : undefined;
-  if (!ligne || typeof ligne.prixHT !== 'number') return null;
-  const montantHT = Math.round(volume * ligne.prixHT * 100) / 100;
+  const candidats: { quantite: number; prix: number; afficher: (q: number) => string }[] = [];
+  for (const u of UNITES) {
+    const quantite = u.quantite(demande);
+    if (quantite === null) continue;
+    for (const l of fiche.grille ?? []) {
+      if (u.estLigne(l.unite) && prixValide(l.prixHT)) candidats.push({ quantite, prix: l.prixHT, afficher: u.afficher });
+    }
+  }
+  const choisi = candidats.length === 1 ? candidats[0] : undefined;
+  if (!choisi) return null;
+  const montantHT = Math.round(choisi.quantite * choisi.prix * 100) / 100;
   return {
     montantHT,
-    detail: `${nombreCourt(volume)}${NBSP}m³ × ${eurosCourts(ligne.prixHT)} = ${eurosCourts(montantHT)} HT`,
+    detail: `${choisi.afficher(choisi.quantite)} × ${eurosCourts(choisi.prix)} = ${eurosCourts(montantHT)} HT`,
   };
 }
 

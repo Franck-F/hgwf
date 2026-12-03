@@ -38,6 +38,8 @@ export interface Demande extends DocumentBase {
   ficheService?: RefSanity;
   destination?: string;
   volume?: string;
+  /** Poids déclaré par le client, en kg (facultatif, depuis le 03/12/2026). */
+  poidsKg?: number;
   /** « JJ/MM/AAAA » ou « JJ/MM/AAAA à HHhMM ». */
   recueLe?: string;
   /** Index de `STATUTS_DEMANDE`. Jamais réordonné. */

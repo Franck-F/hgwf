@@ -1,5 +1,5 @@
 /**
- * Mise en forme des dates, téléphones et volumes, et lecture des rotations
+ * Mise en forme des dates, téléphones, volumes et poids, et lecture des rotations
  * (JJ/MM sans année, spécification 4.7).
  */
 import type { Rotation } from './types';
@@ -147,6 +147,23 @@ export function lireVolume(texte: string | null | undefined): number | null {
   // Un nombre seul (« 8 ») est lu comme des m³ : c'est l'unité du champ.
   const seul = t.match(new RegExp(`^${nombre}$`));
   return seul ? versNombre(seul[1]) : null;
+}
+
+/** Poids déclaré exploitable (nombre fini, plus de 0 kg), sinon `null`. */
+export function poidsDeclare(kg: unknown): number | null {
+  return typeof kg === 'number' && Number.isFinite(kg) && kg > 0 ? kg : null;
+}
+
+/**
+ * « 1 250 kg », « 12,5 kg » ; chaîne vide sans poids exploitable. Espaces
+ * insécables ordinaires (U+00A0) : l'espace fine d'Intl n'existe pas dans les
+ * polices standard du PDF.
+ */
+export function formaterPoids(kg: unknown): string {
+  const n = poidsDeclare(kg);
+  if (n === null) return '';
+  const chiffres = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n).replace(/[  ]/g, ' ');
+  return `${chiffres} kg`;
 }
 
 function versNombre(s: string | undefined): number | null {

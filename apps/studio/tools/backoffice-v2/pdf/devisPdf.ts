@@ -15,6 +15,7 @@
  */
 import { jsPDF } from 'jspdf';
 import { calculerChiffrage, MENTION_EXONERATION } from '../domaine/chiffrage';
+import { formaterPoids } from '../domaine/format';
 import {
   analyserDescription,
   assainir,
@@ -113,11 +114,17 @@ export async function construireDevisPdf(d: DemandePdf): Promise<jsPDF> {
     const lignes = couper(texte, LARGEUR_VALEUR).length;
     return { libelle, valeur: texte, n: Math.min(min, lignes), max: Math.min(max, lignes) };
   };
+  // Volume et poids partagent une rangée : une rangée de plus casserait le
+  // budget du pire cas ci-dessus, et les deux se lisent ensemble.
+  const volume = d.volume?.trim() ?? '';
+  const poids = formaterPoids(d.poidsKg);
+  const libelleVolumePoids =
+    volume && poids ? 'Volume et poids estimés' : poids ? 'Poids estimé' : 'Volume estimé';
   const courts = [
     rangee("Type d'envoi", d.typeEnvoi, 1, 2),
     rangee('Destination', d.destination, 1, 2),
     rangee('Port de départ', depart, 1, 2),
-    rangee('Volume estimé', d.volume, 1, 2),
+    rangee(libelleVolumePoids, [volume, poids].filter(Boolean).join(' · '), 1, 2),
   ];
   const rColis = rangee('Colis (L × l × H en cm × qté)', colis, 1, 4);
   const rRemarques = rangee('Remarques du client', remarques, 1, 4);

@@ -18,6 +18,7 @@ import { envoiConfigure, envoyerEmail, gabaritHtml } from './email.js';
 import { aUnMontant, calculerChiffrage, lignesMontant, montantAnnonce } from './montant.js';
 import { CHAMPS_SUGGESTION, MODELE_PAR_DEFAUT, construireRequete, demanderSuggestion, validerSuggestion } from './suggestion.js';
 import { facturationDepuisFormulaire } from './facturation.js';
+import { formaterPoids, lirePoids } from './poids.js';
 import { TAILLE_MAX_WEBHOOK, adresseReponse, relireEchange, traiterReception } from './reception.js';
 import { cleValide, prenomAffichable, sansLien } from './securite.js';
 import { traiterArticle } from './blog.js';
@@ -201,6 +202,8 @@ async function creerDemande(req, res, cors) {
   ]
     .filter(Boolean)
     .join('\n');
+  // Facultatif : un poids absent ou illisible n'empêche pas la demande.
+  const poidsKg = lirePoids(corps.poids);
 
   const doc = await sanity.create({
     _type: 'demandeDevis',
@@ -217,6 +220,7 @@ async function creerDemande(req, res, cors) {
     typeEnvoi: nettoyer(corps.typeEnvoi, 80) || 'Demande via le site',
     destination: nettoyer(corps.destination, 80),
     volume: nettoyer(corps.volume, 40),
+    ...(poidsKg !== undefined ? { poidsKg } : {}),
     recueLe,
     statut: 0,
     message: details,
@@ -235,7 +239,7 @@ async function creerDemande(req, res, cors) {
   //
   // `notifierDemande` ne rejette jamais : un e-mail raté n'empêche pas la
   // demande d'être enregistrée ni le client de recevoir son 201.
-  const accuseEnvoye = await notifierDemande({ reference, nom, email, destination: nettoyer(corps.destination, 80), typeEnvoi: nettoyer(corps.typeEnvoi, 80), volume: nettoyer(corps.volume, 40) });
+  const accuseEnvoye = await notifierDemande({ reference, nom, email, destination: nettoyer(corps.destination, 80), typeEnvoi: nettoyer(corps.typeEnvoi, 80), volume: nettoyer(corps.volume, 40), poidsKg });
   if (accuseEnvoye) {
     // Trace visible dans le back-office : sans elle, savoir si le client a
     // recu quelque chose obligeait a fouiller les journaux du serveur.
@@ -556,7 +560,7 @@ async function notifierExpedition(req, res, cors) {
 // client, et l'alerte à l'équipe. Le second est le plus important : sans lui,
 // personne n'est prévenu qu'une demande est arrivée — c'est ce qui a laissé
 // deux demandes réelles sans réponse pendant treize jours.
-async function notifierDemande({ reference, nom, email, destination: destinationSaisie, typeEnvoi: typeSaisi, volume: volumeSaisi }) {
+async function notifierDemande({ reference, nom, email, destination: destinationSaisie, typeEnvoi: typeSaisi, volume: volumeSaisi, poidsKg }) {
   if (!envoiConfigure()) {
     console.log(`[email] envoi non configuré, aucun message pour ${reference}`);
     return;
@@ -573,6 +577,8 @@ async function notifierDemande({ reference, nom, email, destination: destination
     typeEnvoi ? ["Type d'envoi", typeEnvoi] : null,
     destination ? ['Destination', destination] : null,
     volume ? ['Volume estimé', volume] : null,
+    // Un nombre lu par lirePoids : rien de saisi n'est recopié tel quel.
+    poidsKg !== undefined ? ['Poids estimé', formaterPoids(poidsKg)] : null,
   ].filter(Boolean);
 
   // Client : accusé de réception. Rien à faire de sa part, on annonce le délai.
@@ -814,7 +820,7 @@ async function suggererDevis(req, res, cors) {
   // Ni nom, ni e-mail, ni téléphone dans la projection : rien de tout cela ne
   // doit partir chez Google.
   const demande = await sanity.fetch(
-    `*[_type == "demandeDevis" && reference == $ref][0]{typeEnvoi, destination, volume, message, "ficheRef": ficheService._ref, complementDemandeLe, complementDemandeHorsOutil, devisEnvoyeLe, devisEnvoyeHorsOutilLe}`,
+    `*[_type == "demandeDevis" && reference == $ref][0]{typeEnvoi, destination, volume, poidsKg, message, "ficheRef": ficheService._ref, complementDemandeLe, complementDemandeHorsOutil, devisEnvoyeLe, devisEnvoyeHorsOutilLe}`,
     { ref: reference },
   );
   if (!demande) return json(res, 404, { ok: false, erreur: 'demande introuvable' }, cors);

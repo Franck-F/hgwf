@@ -103,6 +103,8 @@ export interface NouveauDossierSaisie {
   typeEnvoi: string;
   destination: string;
   volume?: string;
+  /** Poids annoncé au téléphone, en kg. */
+  poidsKg?: number;
   message?: string;
 }
 

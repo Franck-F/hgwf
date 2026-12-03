@@ -11,7 +11,7 @@
 import type { ReactElement } from 'react';
 import { calculerChiffrage, euros } from '../../domaine/chiffrage';
 import { classer } from '../../domaine/classement';
-import { ilYa } from '../../domaine/format';
+import { formaterPoids, ilYa } from '../../domaine/format';
 import { LIBELLES_PHASE, TON_PHASE, phaseDe } from '../../domaine/phases';
 import { nbNonLus } from '../../domaine/echanges';
 import { derniereActivite, prochaineActionTexte } from '../../domaine/priorites';
@@ -40,7 +40,8 @@ export function resumeDossier(dossier: Dossier): string {
   const x = dossier.expedition;
   const volume = d?.volume?.trim() || (x?.colisVolume !== undefined ? `${x.colisVolume} m³` : '');
   const type = d?.typeEnvoi?.trim() || x?.mode?.trim() || '';
-  return [type, volume].filter(Boolean).join(' · ');
+  const poids = formaterPoids(d?.poidsKg) || formaterPoids(x?.colisPoids);
+  return [type, volume, poids].filter(Boolean).join(' · ');
 }
 
 export function LigneDossier({ dossier, onOuvrir, maintenant }: LigneDossierProps): ReactElement {

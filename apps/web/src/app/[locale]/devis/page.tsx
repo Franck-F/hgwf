@@ -36,7 +36,7 @@ const WIZARD_DEFAUT = {
     boutonAjouter: '+ Ajouter un colis',
     legendeDims: 'Longueur × largeur × hauteur en cm, puis quantité',
     commentaireLabel: 'Commentaires sur vos colis (facultatif)',
-    commentairePlaceholder: 'Nature des biens, poids approximatif, fragile, véhicule…',
+    commentairePlaceholder: 'Nature des biens, fragile, véhicule…',
   },
   etapeCoordonnees: {
     titre: 'Vos coordonnées.',
@@ -195,6 +195,13 @@ const TEXTES_WIZARD_FR = {
   lienModeSimple: '← Revenir à l’estimation rapide',
   erreurPreset: 'Choisissez l’option la plus proche — « Je ne sais pas encore » convient très bien.',
   totalLabel: 'Total',
+  // Poids (depuis le 03/12/2026) : facultatif, une estimation suffit. Il compte
+  // surtout en aérien, où le prix se fait au kilo.
+  poidsLabel: 'Poids (kg)',
+  poidsExemple: 'ex. 120',
+  poidsAide: 'Une estimation suffit. Il affine votre devis, surtout en fret aérien.',
+  erreurPoids: 'Indiquez un poids en kilos, par exemple 120 — ou laissez le champ vide.',
+  libellePoids: 'Poids estimé',
   intro: 'Il ne nous faut que votre nom et un moyen de vous joindre — l’équipe vous répond sous 24 à 48 h.',
   exempleNom: 'Camille Martin',
   exempleEmail: 'vous@exemple.fr',
@@ -210,6 +217,11 @@ const TEXTES_WIZARD_EN = {
   lienModeSimple: '← Back to quick estimate',
   erreurPreset: 'Pick the closest option — “Not sure yet” is perfectly fine.',
   totalLabel: 'Total',
+  poidsLabel: 'Weight (kg)',
+  poidsExemple: 'e.g. 120',
+  poidsAide: 'An estimate is fine. It sharpens your quote, especially for air freight.',
+  erreurPoids: 'Enter a weight in kilograms, for example 120 — or leave the field blank.',
+  libellePoids: 'Estimated weight',
   intro: 'We only need your name and one way to reach you — the team replies within 24–48 hours.',
   exempleNom: 'Alex Martin',
   exempleEmail: 'you@example.com',
@@ -363,13 +375,17 @@ async function getContenu(locale: Locale) {
         locale === 'en' ? 'Comments about your parcels (optional)' : WIZ_D.etapeVolume.commentaireLabel,
       commentairePlaceholder:
         locale === 'en'
-          ? 'Nature of the goods, approximate weight, fragile, vehicle…'
+          ? 'Nature of the goods, fragile, vehicle…'
           : WIZ_D.etapeVolume.commentairePlaceholder,
       lienModePrecis: textes.lienModePrecis,
       lienModeSimple: textes.lienModeSimple,
       presets: locale === 'en' ? PRESETS_VOLUME_EN : PRESETS_VOLUME_FR,
       erreurPreset: textes.erreurPreset,
       totalLabel: textes.totalLabel,
+      poidsLabel: textes.poidsLabel,
+      poidsExemple: textes.poidsExemple,
+      poidsAide: textes.poidsAide,
+      erreurPoids: textes.erreurPoids,
     },
     etapeCoordonnees: {
       titre: data?.etapeCoordonnees?.titre ?? WIZ_D.etapeCoordonnees.titre,
@@ -396,6 +412,7 @@ async function getContenu(locale: Locale) {
       libelleDestination: data?.recap?.libelleDestination ?? WIZ_D.recap.libelleDestination,
       libelleDepart: data?.recap?.libelleDepart ?? WIZ_D.recap.libelleDepart,
       libelleVolume: data?.recap?.libelleVolume ?? WIZ_D.recap.libelleVolume,
+      libellePoids: textes.libellePoids,
     },
     confirmation: {
       titre: data?.confirmation?.titre ?? WIZ_D.confirmation.titre,

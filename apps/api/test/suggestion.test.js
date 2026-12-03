@@ -38,6 +38,13 @@ test('la requête ne contient que la demande anonymisée et la fiche', () => {
   assert.throws(() => construireRequete({ champ: 'objet', demande }), /champ inconnu/);
 });
 
+test('le poids déclaré part avec la demande, ou « non précisé »', () => {
+  const avec = JSON.stringify(construireRequete({ champ: 'montant', demande: { ...demande, poidsKg: 1250 } }));
+  assert.match(avec, /Poids déclaré : 1\s250 kg/u);
+  const sans = JSON.stringify(construireRequete({ champ: 'montant', demande }));
+  assert.ok(sans.includes('Poids déclaré : non précisé'));
+});
+
 test('fiche en texte : un prix absent est signalé, jamais laissé à deviner', () => {
   const t = ficheEnTexte({
     titre: 'Groupage',

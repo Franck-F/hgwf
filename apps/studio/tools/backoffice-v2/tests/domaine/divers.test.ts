@@ -80,6 +80,33 @@ describe('appliquerGrille (4.3)', () => {
       appliquerGrille(demande({ volume: '8 m³' }), fiche({ grille: [{ designation: 'a', unite: 'colis', prixHT: 30 }] })),
     ).toBeNull();
   });
+
+  const aerien = fiche({ titre: 'Fret aérien', grille: [{ designation: 'Fret aérien', unite: 'kg', prixHT: 4.5 }] });
+  it('calcule poids déclaré × prix au kg', () => {
+    expect(appliquerGrille(demande({ poidsKg: 1250 }), aerien)).toEqual({
+      montantHT: 5625,
+      detail: `1${NBSP}250${NBSP}kg × 4,5${NBSP}€ = 5${NBSP}625${NBSP}€ HT`,
+    });
+  });
+  it('au kg : rien sans poids, ni prix ; le poids ne s’applique pas à une ligne au m³', () => {
+    expect(appliquerGrille(demande({ volume: '8 m³' }), aerien)).toBeNull();
+    expect(appliquerGrille(demande({ poidsKg: 0 }), aerien)).toBeNull();
+    expect(appliquerGrille(demande({ poidsKg: 120 }), fiche({ grille: [{ designation: 'x', unite: 'kg', prixHT: null }] }))).toBeNull();
+    // Un groupage au m³ garde son calcul au volume, même avec un poids déclaré.
+    expect(appliquerGrille(demande({ volume: '8 m³', poidsKg: 300 }), groupage)?.montantHT).toBe(3200);
+  });
+  it('une ligne au m³ et une au kg toutes deux applicables : ambigu, rien n’est proposé', () => {
+    const mixte = fiche({
+      grille: [
+        { designation: 'Groupage', unite: 'm³', prixHT: 400 },
+        { designation: 'Groupage au poids', unite: 'kg', prixHT: 1 },
+      ],
+    });
+    expect(appliquerGrille(demande({ volume: '8 m³', poidsKg: 300 }), mixte)).toBeNull();
+    // Une seule quantité connue : la ligne correspondante s'applique.
+    expect(appliquerGrille(demande({ poidsKg: 300 }), mixte)?.montantHT).toBe(300);
+    expect(appliquerGrille(demande({ volume: '8 m³' }), mixte)?.montantHT).toBe(3200);
+  });
 });
 
 describe('proposerDelai (4.3)', () => {

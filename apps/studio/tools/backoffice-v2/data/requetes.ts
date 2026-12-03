@@ -32,6 +32,7 @@ const CHAMPS_DEMANDE_LISTE = [
   'ficheService',
   'destination',
   'volume',
+  'poidsKg',
   'recueLe',
   'statut',
   'montantHT',

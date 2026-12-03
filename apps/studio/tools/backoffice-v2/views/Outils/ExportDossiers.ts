@@ -9,6 +9,7 @@
  * converti. Les dates sont celles de l'API (« 28/10/2026 »), jamais en ISO.
  */
 import { CHAMPS_FACTURATION, calculerChiffrage } from '../../domaine/chiffrage';
+import { poidsDeclare } from '../../domaine/format';
 import { LIBELLES_PHASE, phaseDe } from '../../domaine/phases';
 import { ETAPES_EXPEDITION, STATUTS_PRISE_EN_CHARGE } from '../../domaine/statuts';
 import type { Demande, Dossier } from '../../domaine/types';
@@ -35,6 +36,7 @@ export const COLONNES: Colonne[] = [
   ["Type d'envoi", 22],
   ['Destination', 16],
   ['Volume', 10],
+  ['Poids (kg)', 10],
   ['Reçue le', 12],
   ['Phase', 24],
   ['Montant HT', 12],
@@ -96,6 +98,8 @@ export function ligneDossier(dossier: Dossier): Cellule[] {
     d?.typeEnvoi ?? x?.mode ?? '',
     d?.destination ?? '',
     d?.volume ?? '',
+    // En nombre, comme les montants : la colonne se somme dans le tableur.
+    poidsDeclare(d?.poidsKg) ?? '',
     d?.recueLe ?? '',
     LIBELLES_PHASE[phaseDe(dossier)],
     ...cellulesMontant(d),

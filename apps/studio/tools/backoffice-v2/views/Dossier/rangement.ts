@@ -9,6 +9,7 @@
  */
 import { euros } from '../../domaine/chiffrage';
 import { estEnvoye, estNonLu } from '../../domaine/echanges';
+import { formaterPoids } from '../../domaine/format';
 import { fusionner } from '../../domaine/fusion';
 import { construireHistorique } from '../../domaine/historique';
 import { manquesFacturation } from '../../domaine/manques';
@@ -57,7 +58,7 @@ export function sousDossiersDe(dossier: Dossier, brouillon: Brouillon, phase: Ph
   const liste: SousDossier[] = [];
 
   const infos = d
-    ? [d.typeEnvoi, d.destination, d.volume].filter(Boolean).join(' · ') || 'Demande du client'
+    ? [d.typeEnvoi, d.destination, d.volume, formaterPoids(d.poidsKg)].filter(Boolean).join(' · ') || 'Demande du client'
     : x?.trajet || 'Expédition sans demande';
   liste.push({ id: 'infos', titre: 'Infos', icone: 'info', detail: infos });
 

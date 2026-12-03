@@ -35,6 +35,7 @@ export const CHAMPS_EXPEDITION: ReadonlySet<string> = new Set([
 
 /** Noms lisibles des champs, pour la liste « vos modifications » d'un conflit. */
 export const LIBELLES_CHAMPS: Record<string, string> = {
+  poidsKg: 'poids estimé',
   descriptionPrestation: 'description de la prestation',
   montantHT: 'montant HT',
   tauxTVA: 'TVA',

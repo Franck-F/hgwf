@@ -6,9 +6,9 @@
 import type { ReactElement } from 'react';
 import { fusionner } from '../../domaine/fusion';
 import { lireDate, texteAUneHeure } from '../../domaine/echeances';
-import { formaterDate, formaterDateHeure } from '../../domaine/format';
+import { formaterDate, formaterDateHeure, formaterPoids } from '../../domaine/format';
 import type { SectionDossierProps } from '../../domaine/contrats';
-import { Saisie, Section, ZoneTexte } from '../../ui';
+import { Montant, Saisie, Section, ZoneTexte } from '../../ui';
 
 // Les détails du colis sont rangés dans le message par l'API (« Colis : … »).
 // Lecture locale plutôt qu'un import de `pdf/devisPdf.ts` : ce module tire
@@ -62,7 +62,8 @@ export function SectionDemande({
     );
   }
 
-  const resume = [d.typeEnvoi, d.destination, d.volume].filter(Boolean).join(' · ');
+  const poids = formaterPoids(d.poidsKg);
+  const resume = [d.typeEnvoi, d.destination, d.volume, poids].filter(Boolean).join(' · ');
   const libre = messageDuClient(d.message);
   const details = DETAILS.map((cle) => ({ cle, valeur: lireDetailMessage(d.message, cle) })).filter(
     (e): e is { cle: (typeof DETAILS)[number]; valeur: string } => e.valeur !== null,
@@ -86,6 +87,17 @@ export function SectionDemande({
           d.volume ? <Fait titre="Volume" valeur={d.volume} /> : null
         ) : (
           <Saisie etiquette="Volume" valeur={d.volume ?? ''} lectureSeule={false} onChange={saisir('volume')} />
+        )}
+        {/* Poids déclaré par le client (facultatif) : corrigeable ici quand il précise. */}
+        {lectureSeule ? (
+          poids ? <Fait titre="Poids" valeur={poids} /> : null
+        ) : (
+          <Montant
+            etiquette="Poids"
+            unite="kg"
+            valeur={typeof d.poidsKg === 'number' && Number.isFinite(d.poidsKg) ? d.poidsKg : null}
+            onChange={(v) => modifier('poidsKg', v)}
+          />
         )}
         <Fait titre="Reçue le" valeur={dateRecue(d.recueLe ?? d._createdAt)} />
         {d.sourceDemande === 'telephone' ? <Fait titre="Origine" valeur="Reçue au téléphone" /> : null}

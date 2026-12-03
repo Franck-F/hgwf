@@ -49,6 +49,11 @@ export type DevisWizardContent = {
     presets: DevisPreset[];
     erreurPreset: string;
     totalLabel: string;
+    // Poids total en kg, facultatif, commun aux deux modes.
+    poidsLabel: string;
+    poidsExemple: string;
+    poidsAide: string;
+    erreurPoids: string;
   };
   etapeCoordonnees: {
     titre: string;
@@ -73,6 +78,7 @@ export type DevisWizardContent = {
     libelleDestination: string;
     libelleDepart: string;
     libelleVolume: string;
+    libellePoids: string;
   };
   confirmation: { titre: string; texte: string; boutonContact: string; boutonAccueil: string };
   boutons: { precedent: string; suivant: string; envoyer: string; envoiEnCours: string };
@@ -120,6 +126,18 @@ function hashRef(str: string): number {
 
 const API_URL = process.env.NEXT_PUBLIC_HGWF_API_URL;
 
+// Poids saisi en kilos : « 120 », « 12,5 », « 1 200 ». Vide ou illisible → null
+// (le champ est facultatif ; l'illisible est signalé à l'étape, pas envoyé).
+// Mêmes bornes que l'API (apps/api/src/poids.js) : plus de 0, au plus 100 t.
+const POIDS_MAX_KG = 100_000;
+function lirePoids(texte: string): number | null {
+  const t = texte.replace(/[\s  ]/g, '').replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = Math.round(parseFloat(t) * 10) / 10;
+  return n > 0 && n <= POIDS_MAX_KG ? n : null;
+}
+const formaterPoids = (n: number) => `${String(n).replace('.', ',')} kg`;
+
 // Pictogramme d'un type d'envoi, choisi par mots-clés du libellé : les types
 // viennent du Studio (ordre et nombre libres), un index serait fragile.
 function IconeType({ label }: { label: string }) {
@@ -161,6 +179,8 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
   const [preset, setPreset] = useState<number | null>(null);
   const [colis, setColis] = useState<Colis[]>([{ L: '', l: '', h: '', q: '1' }]);
   const [commentaireColis, setCommentaireColis] = useState('');
+  const [poids, setPoids] = useState('');
+  const [erreurPoids, setErreurPoids] = useState(false);
   const [nom, setNom] = useState('');
   const [email, setEmail] = useState('');
   const [tel, setTel] = useState('');
@@ -189,6 +209,7 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
         if (typeof b.preset === 'number' && b.preset < c.etapeVolume.presets.length) setPreset(b.preset);
         if (Array.isArray(b.colis) && b.colis.length) setColis(b.colis);
         if (typeof b.commentaireColis === 'string') setCommentaireColis(b.commentaireColis);
+        if (typeof b.poids === 'string') setPoids(b.poids);
         if (typeof b.nom === 'string') setNom(b.nom);
         if (typeof b.email === 'string') setEmail(b.email);
         if (typeof b.tel === 'string') setTel(b.tel);
@@ -216,12 +237,12 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
     try {
       sessionStorage.setItem(
         BROUILLON_CLE,
-        JSON.stringify({ type, destination, depart, modeVolume, preset, colis, commentaireColis, nom, email, tel, preference, message, fact }),
+        JSON.stringify({ type, destination, depart, modeVolume, preset, colis, commentaireColis, poids, nom, email, tel, preference, message, fact }),
       );
     } catch {
       // stockage plein ou bloqué : le formulaire fonctionne sans brouillon
     }
-  }, [restaure, envoye, type, destination, depart, modeVolume, preset, colis, commentaireColis, nom, email, tel, preference, message, fact]);
+  }, [restaure, envoye, type, destination, depart, modeVolume, preset, colis, commentaireColis, poids, nom, email, tel, preference, message, fact]);
 
   // ── Focus : au changement d'étape, le titre ; à la confirmation, le titre.
   const titreEtape = useRef<HTMLHeadingElement>(null);
@@ -256,6 +277,9 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
         ? `${presetChoisi.estimation ? `${presetChoisi.estimation} — ` : ''}${presetChoisi.label}`
         : '—'
       : volumePrecis;
+  const poidsKg = lirePoids(poids);
+  const poidsInvalide = poids.trim() !== '' && poidsKg === null;
+  const poidsAffiche = poidsKg !== null ? formaterPoids(poidsKg) : '';
 
   const typeLabel = c.typesEnvoi[type]?.label ?? '';
   const delai = c.destinations.find((d) => d.nom === destination)?.delai ?? '…';
@@ -273,11 +297,12 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
 
   // ── Navigation : chaque étape valide avant de céder la place.
   const valideEtape = (n: number): boolean => {
-    if (n === 3 && modeVolume === 'simple' && preset === null) {
-      setErreurPreset(true);
-      return false;
-    }
-    return true;
+    if (n !== 3) return true;
+    const manquePreset = modeVolume === 'simple' && preset === null;
+    if (manquePreset) setErreurPreset(true);
+    // Facultatif, mais un poids illisible ne part pas en silence.
+    if (poidsInvalide) setErreurPoids(true);
+    return !manquePreset && !poidsInvalide;
   };
 
   const suivant = () => {
@@ -328,6 +353,7 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
       `Colis : ${dimsColis()}`,
       commentaireColis ? `Remarques colis : ${commentaireColis}` : '',
       `${c.recap.libelleVolume} : ${volumeEnvoi}`,
+      poidsAffiche ? `${c.recap.libellePoids} : ${poidsAffiche}` : '',
       `Référence : ${reference}`,
       '',
       message,
@@ -377,6 +403,8 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
             destination,
             portDepart: depart,
             volume: volumeEnvoi,
+            // Nombre de kilos, ou null : le texte saisi ne part jamais tel quel.
+            poids: poidsKg,
             colis: dimsColis(),
             commentaireColis,
             facturation: fact,
@@ -419,6 +447,7 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
     { libelle: c.recap.libelleDestination, valeur: destination },
     { libelle: c.recap.libelleDepart, valeur: depart },
     { libelle: c.etapeDestination.libelleDelai, valeur: delai, classe: 'font-mono text-[13px] text-ciel' },
+    ...(poidsAffiche ? [{ libelle: c.recap.libellePoids, valeur: poidsAffiche, classe: 'font-mono' }] : []),
   ];
 
   return (
@@ -490,7 +519,10 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
             <span className="text-[13px] font-medium">{typeLabel}</span>
             <span className="text-creme/40" aria-hidden="true">·</span>
             <span className="text-[13px] font-medium">{destination}</span>
-            <span className="ml-auto font-mono text-[15px] font-bold text-or">{volumeAffiche}</span>
+            <span className="ml-auto font-mono text-[15px] font-bold text-or">
+              {volumeAffiche}
+              {poidsAffiche ? ` · ${poidsAffiche}` : ''}
+            </span>
           </div>
         )}
 
@@ -653,6 +685,35 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
                 </button>
               </>
             )}
+
+            {/* Poids : commun aux deux modes, facultatif. La virgule décimale
+                est admise (« 12,5 ») : clavier décimal, pas de type="number". */}
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+              <span>
+                {c.etapeVolume.poidsLabel}{' '}
+                <span className="font-normal text-encre-douce">· {c.etapeCoordonnees.optionnel}</span>
+              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={poids}
+                onChange={(e) => { setPoids(e.target.value); if (erreurPoids) setErreurPoids(false); }}
+                onKeyDown={surEntree}
+                placeholder={c.etapeVolume.poidsExemple}
+                aria-invalid={erreurPoids || undefined}
+                aria-describedby={erreurPoids ? 'aide-poids erreur-poids' : 'aide-poids'}
+                className={`${CHAMP} sm:max-w-[240px]`}
+              />
+              <span id="aide-poids" className="font-normal text-encre-douce">
+                {c.etapeVolume.poidsAide}
+              </span>
+              {erreurPoids && (
+                <span id="erreur-poids" role="alert" className="font-medium text-corail-texte">
+                  {c.etapeVolume.erreurPoids}
+                </span>
+              )}
+            </label>
 
             <label className="flex flex-col gap-1.5 text-[13px] font-medium">
               {c.etapeVolume.commentaireLabel}

@@ -3,10 +3,12 @@ import { ageJours, ageOuvreHeures, ageOuvreJours, lireDate } from '../../domaine
 import {
   formaterDate,
   formaterDateHeure,
+  formaterPoids,
   formaterTelephone,
   ilYa,
   lireDateRotation,
   lireVolume,
+  poidsDeclare,
   rotationTerminee,
 } from '../../domaine/format';
 
@@ -122,5 +124,17 @@ describe('formats', () => {
     expect(lireVolume('un petit volume')).toBeNull();
     expect(lireVolume(undefined)).toBeNull();
     expect(lireVolume('0 m³')).toBeNull();
+  });
+});
+
+describe('poids déclaré', () => {
+  it('garde un nombre positif, écarte le reste', () => {
+    expect(poidsDeclare(120)).toBe(120);
+    for (const v of [0, -3, NaN, Infinity, '120', null, undefined]) expect(poidsDeclare(v)).toBeNull();
+  });
+  it('s’affiche en kilos, à la française, avec des espaces insécables', () => {
+    expect(formaterPoids(12.5)).toBe('12,5 kg');
+    expect(formaterPoids(1250)).toBe('1 250 kg');
+    expect(formaterPoids(undefined)).toBe('');
   });
 });
