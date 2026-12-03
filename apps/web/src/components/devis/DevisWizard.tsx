@@ -136,7 +136,10 @@ function lirePoids(texte: string): number | null {
   const n = Math.round(parseFloat(t) * 10) / 10;
   return n > 0 && n <= POIDS_MAX_KG ? n : null;
 }
-const formaterPoids = (n: number) => `${String(n).replace('.', ',')} kg`;
+// « 1 250,5 kg » : même écriture que le back-office (domaine/format.ts), avec
+// des espaces insécables pour que le nombre ne se coupe pas en fin de ligne.
+const formaterPoids = (n: number) =>
+  `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n).replace(/[  ]/g, ' ')} kg`;
 
 // Pictogramme d'un type d'envoi, choisi par mots-clés du libellé : les types
 // viennent du Studio (ordre et nombre libres), un index serait fragile.
