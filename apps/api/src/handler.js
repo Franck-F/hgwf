@@ -18,7 +18,7 @@ import { envoiConfigure, envoyerEmail, gabaritHtml } from './email.js';
 import { aUnMontant, calculerChiffrage, lignesMontant, montantAnnonce } from './montant.js';
 import { CHAMPS_SUGGESTION, MODELE_PAR_DEFAUT, construireRequete, demanderSuggestion, validerSuggestion } from './suggestion.js';
 import { facturationDepuisFormulaire } from './facturation.js';
-import { formaterPoids, lirePoids } from './poids.js';
+import { formaterPoids, lirePoids, poidsExigeManquant } from './poids.js';
 import { TAILLE_MAX_WEBHOOK, adresseReponse, relireEchange, traiterReception } from './reception.js';
 import { cleValide, prenomAffichable, sansLien } from './securite.js';
 import { traiterArticle } from './blog.js';
@@ -185,6 +185,11 @@ async function creerDemande(req, res, cors) {
   if (!nom || (!email && !tel)) {
     return json(res, 422, { ok: false, erreur: 'nom et un moyen de contact (email ou tel) sont requis' }, cors);
   }
+  // Fret aérien : prix au kilo, le poids est exigé (même règle que le formulaire).
+  // Vérifié avant de générer la référence, pour n'en consommer aucune.
+  if (poidsExigeManquant(corps)) {
+    return json(res, 422, { ok: false, erreur: 'poids (kg) requis pour le fret aérien', champ: 'poids' }, cors);
+  }
 
   const reference = await genererReference();
   const preference = nettoyer(corps.preference, 40);
@@ -202,7 +207,7 @@ async function creerDemande(req, res, cors) {
   ]
     .filter(Boolean)
     .join('\n');
-  // Facultatif : un poids absent ou illisible n'empêche pas la demande.
+  // Hors fret aérien, un poids absent ou illisible n'empêche pas la demande.
   const poidsKg = lirePoids(corps.poids);
 
   const doc = await sanity.create({
