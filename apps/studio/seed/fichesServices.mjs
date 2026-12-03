@@ -295,7 +295,7 @@ export const FICHES = [
     libellesFormulaire: ['Fret aérien', 'Air freight'],
     resume: 'Envois urgents par avion, délais raccourcis.',
     methodeTarif:
-      'À définir par l’équipe (aucune méthode écrite). Le formulaire du site demande le poids total (facultatif) : il est indispensable en aérien.',
+      'À définir par l’équipe (aucune méthode écrite). Le formulaire du site exige le poids total pour le fret aérien.',
     grille: [{ designation: 'Fret aérien', unite: 'kg', note: 'méthode et destinations à préciser' }],
     fraisAnnexes: [{ designation: 'Assurance ad valorem', note: 'sur demande écrite, selon la valeur déclarée' }],
     tauxTVADefaut: 0,
@@ -312,7 +312,7 @@ export const FICHES = [
     ],
     vigilance: [
       ...VIGILANCE_COMMUNE,
-      'Le poids est facultatif dans le formulaire : s’il manque, le réclamer avant de chiffrer',
+      'Le poids est obligatoire dans le formulaire du site ; pour une demande reçue par téléphone ou par e-mail, le réclamer avant de chiffrer',
       'Marchandises dangereuses : règles aériennes plus strictes que le maritime',
     ],
     modeleDescription: 'Expédition par fret aérien de vos colis à destination de {destination}, pour un acheminement rapide.',

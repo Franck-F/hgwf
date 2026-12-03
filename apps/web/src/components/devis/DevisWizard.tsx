@@ -54,6 +54,9 @@ export type DevisWizardContent = {
     poidsExemple: string;
     poidsAide: string;
     erreurPoids: string;
+    // Fret aérien : le poids devient obligatoire (prix au kilo).
+    poidsAideAerien: string;
+    erreurPoidsManquant: string;
   };
   etapeCoordonnees: {
     titre: string;
@@ -136,6 +139,10 @@ function lirePoids(texte: string): number | null {
   const n = Math.round(parseFloat(t) * 10) / 10;
   return n > 0 && n <= POIDS_MAX_KG ? n : null;
 }
+// Fret aérien (« Fret aérien », « Air freight ») : le prix se fait au kilo, le
+// poids y est obligatoire. Les types viennent du Studio, d'où les mots-clés.
+const estAerien = (label: string) => /a[ée]rien|\bair\b/i.test(label);
+
 // « 1 250,5 kg » : même écriture que le back-office (domaine/format.ts), avec
 // des espaces insécables pour que le nombre ne se coupe pas en fin de ligne.
 const formaterPoids = (n: number) =>
@@ -285,6 +292,7 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
   const poidsAffiche = poidsKg !== null ? formaterPoids(poidsKg) : '';
 
   const typeLabel = c.typesEnvoi[type]?.label ?? '';
+  const poidsRequis = estAerien(typeLabel);
   const delai = c.destinations.find((d) => d.nom === destination)?.delai ?? '…';
   const reference = referenceApi ?? `HGWF-${new Date().getFullYear()}-${(hashRef(nom + destination) % 9000) + 1000}`;
 
@@ -303,9 +311,10 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
     if (n !== 3) return true;
     const manquePreset = modeVolume === 'simple' && preset === null;
     if (manquePreset) setErreurPreset(true);
-    // Facultatif, mais un poids illisible ne part pas en silence.
-    if (poidsInvalide) setErreurPoids(true);
-    return !manquePreset && !poidsInvalide;
+    // Un poids illisible ne part pas en silence ; en aérien, il est exigé.
+    const manquePoids = poidsRequis && poids.trim() === '';
+    if (poidsInvalide || manquePoids) setErreurPoids(true);
+    return !manquePreset && !poidsInvalide && !manquePoids;
   };
 
   const suivant = () => {
@@ -378,6 +387,13 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
   };
 
   const envoyer = async () => {
+    // Le type a pu passer en aérien après l'étape Volume (retour à l'étape 1,
+    // puis saut direct à la dernière par le fil d'étapes) : on y ramène.
+    if (poidsRequis && poidsKg === null) {
+      setErreurPoids(true);
+      setStep(3);
+      return;
+    }
     // Même règle que l'API : un nom et au moins un moyen de contact — mais
     // signalée champ par champ, au moment où l'utilisateur peut agir.
     const manqueNom = !nom.trim();
@@ -689,12 +705,15 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
               </>
             )}
 
-            {/* Poids : commun aux deux modes, facultatif. La virgule décimale
-                est admise (« 12,5 ») : clavier décimal, pas de type="number". */}
+            {/* Poids : commun aux deux modes ; facultatif, sauf en fret aérien
+                (prix au kilo). La virgule décimale est admise (« 12,5 ») :
+                clavier décimal, pas de type="number". */}
             <label className="flex flex-col gap-1.5 text-[13px] font-medium">
               <span>
                 {c.etapeVolume.poidsLabel}{' '}
-                <span className="font-normal text-encre-douce">· {c.etapeCoordonnees.optionnel}</span>
+                <span className="font-normal text-encre-douce">
+                  · {poidsRequis ? c.etapeCoordonnees.requis : c.etapeCoordonnees.optionnel}
+                </span>
               </span>
               <input
                 type="text"
@@ -704,16 +723,17 @@ export function DevisWizard({ content }: { content: DevisWizardContent }) {
                 onChange={(e) => { setPoids(e.target.value); if (erreurPoids) setErreurPoids(false); }}
                 onKeyDown={surEntree}
                 placeholder={c.etapeVolume.poidsExemple}
+                aria-required={poidsRequis || undefined}
                 aria-invalid={erreurPoids || undefined}
                 aria-describedby={erreurPoids ? 'aide-poids erreur-poids' : 'aide-poids'}
                 className={`${CHAMP} sm:max-w-[240px]`}
               />
               <span id="aide-poids" className="font-normal text-encre-douce">
-                {c.etapeVolume.poidsAide}
+                {poidsRequis ? c.etapeVolume.poidsAideAerien : c.etapeVolume.poidsAide}
               </span>
               {erreurPoids && (
                 <span id="erreur-poids" role="alert" className="font-medium text-corail-texte">
-                  {c.etapeVolume.erreurPoids}
+                  {poids.trim() === '' ? c.etapeVolume.erreurPoidsManquant : c.etapeVolume.erreurPoids}
                 </span>
               )}
             </label>

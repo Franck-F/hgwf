@@ -201,6 +201,9 @@ const TEXTES_WIZARD_FR = {
   poidsExemple: 'ex. 120',
   poidsAide: 'Une estimation suffit. Il affine votre devis, surtout en fret aérien.',
   erreurPoids: 'Indiquez un poids en kilos, par exemple 120 — ou laissez le champ vide.',
+  // Fret aérien (03/12/2026) : poids obligatoire, le prix se fait au kilo.
+  poidsAideAerien: 'En fret aérien, le prix se calcule au kilo : une estimation suffit.',
+  erreurPoidsManquant: 'Indiquez le poids total, même approximatif : en fret aérien, le prix se calcule au kilo.',
   libellePoids: 'Poids estimé',
   intro: 'Il ne nous faut que votre nom et un moyen de vous joindre — l’équipe vous répond sous 24 à 48 h.',
   exempleNom: 'Camille Martin',
@@ -221,6 +224,8 @@ const TEXTES_WIZARD_EN = {
   poidsExemple: 'e.g. 120',
   poidsAide: 'An estimate is fine. It sharpens your quote, especially for air freight.',
   erreurPoids: 'Enter a weight in kilograms, for example 120 — or leave the field blank.',
+  poidsAideAerien: 'Air freight is priced by the kilo: an estimate is fine.',
+  erreurPoidsManquant: 'Please enter the total weight, even approximate: air freight is priced by the kilo.',
   libellePoids: 'Estimated weight',
   intro: 'We only need your name and one way to reach you — the team replies within 24–48 hours.',
   exempleNom: 'Alex Martin',
@@ -386,6 +391,8 @@ async function getContenu(locale: Locale) {
       poidsExemple: textes.poidsExemple,
       poidsAide: textes.poidsAide,
       erreurPoids: textes.erreurPoids,
+      poidsAideAerien: textes.poidsAideAerien,
+      erreurPoidsManquant: textes.erreurPoidsManquant,
     },
     etapeCoordonnees: {
       titre: data?.etapeCoordonnees?.titre ?? WIZ_D.etapeCoordonnees.titre,
