@@ -27,6 +27,52 @@ export function versCentimes(saisie: string): number | null {
   return Math.round(parseFloat(nettoye) * 100);
 }
 
+/** « 17 déc. » — pour les portes, les frises et les listes. Lu en UTC : jamais décalé d'un jour. */
+export function dateCourte(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
+/** « 17 décembre 2026 ». */
+export function dateMoyenne(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** « samedi 5 décembre 2026 ». */
+export function dateLongue(iso: string): string {
+  const texte = new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+/** « aujourd'hui », « demain », « dans 12 jours », « il y a 3 jours ». */
+export function delaiRelatif(jours: number): string {
+  if (jours === 0) return 'aujourd’hui';
+  if (jours === 1) return 'demain';
+  if (jours === -1) return 'hier';
+  return jours > 0 ? `dans ${jours} jours` : `il y a ${-jours} jours`;
+}
+
+/** Pluriel simple : « 1 box libre », « 3 box libres ». */
+export function pluriel(n: number, singulier: string, pluriel?: string): string {
+  return `${n} ${n > 1 ? (pluriel ?? `${singulier}s`) : singulier}`;
+}
+
 export function dateFr(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);

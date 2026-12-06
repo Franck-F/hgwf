@@ -83,161 +83,93 @@ export default function FormulaireConnexion() {
 
   return (
     <main className="connexion-scene">
-      <div className="connexion-panneau">
-        <section className="connexion-recit">
-          <span
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 15,
-              background: 'rgba(255,255,255,0.2)',
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 22,
-              position: 'relative',
-              zIndex: 1,
-            }}
-          >
-            <i className="ph-duotone ph-package" aria-hidden="true" />
-          </span>
+      <section className="connexion-carte" aria-labelledby="titre-connexion">
+        <span className="connexion-icone" aria-hidden="true">
+          <i className="ph-fill ph-warehouse" />
+        </span>
+        <h1 className="connexion-titre" id="titre-connexion">
+          Box de stockage
+        </h1>
+        <p className="connexion-sous">Connectez-vous avec votre compte HGWF Cargo.</p>
 
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <h1 style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.26, margin: 0 }}>
-              Chaque box,
-              <br />à sa place.
-            </h1>
-            <p
-              style={{
-                margin: '16px 0 0',
-                fontSize: 14,
-                lineHeight: 1.65,
-                color: 'rgba(251, 244, 230, 0.82)',
-                maxWidth: '34ch',
-              }}
-            >
-              Le parc, les contrats et les échéances au même endroit. Ce qui est libre se voit d’un
-              coup d’œil, sans ouvrir un tableur.
-            </p>
-          </div>
-
-          <p
-            style={{
-              position: 'relative',
-              zIndex: 1,
-              margin: 0,
-              fontSize: 10.5,
-              fontWeight: 800,
-              letterSpacing: '0.09em',
-              textTransform: 'uppercase',
-              color: 'rgba(255,255,255,0.65)',
-            }}
-          >
-            HGWF Cargo
-          </p>
-        </section>
-
-        <section className="connexion-formulaire">
-          <h2 style={{ fontSize: 24, fontWeight: 800, margin: '0 0 6px' }}>Connexion</h2>
-          <p className="section-note" style={{ marginBottom: 26 }}>
-            Accès réservé à l’équipe HGWF.
-          </p>
-
-          <form onSubmit={connecter}>
-            <label className="etiquette" htmlFor="email">
-              Adresse e-mail
+        <form onSubmit={connecter} className="connexion-formulaire">
+          <div className="liste liste-champs">
+            <label className="champ-ligne">
+              <span className="masque">Adresse e-mail</span>
+              <input
+                id="email"
+                className="champ champ-nu"
+                type="email"
+                required
+                autoFocus
+                autoComplete="username"
+                placeholder="Adresse e-mail"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </label>
-            <input
-              id="email"
-              className="champ"
-              type="email"
-              required
-              autoFocus
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-
-            <label className="etiquette" htmlFor="mdp" style={{ marginTop: 18 }}>
-              Mot de passe
-            </label>
-            <div style={{ position: 'relative' }}>
+            <label className="champ-ligne">
+              <span className="masque">Mot de passe</span>
               <input
                 id="mdp"
-                className="champ"
+                className="champ champ-nu"
                 type={visible ? 'text' : 'password'}
                 required
                 autoComplete="current-password"
+                placeholder="Mot de passe"
                 value={motDePasse}
                 onChange={(e) => setMotDePasse(e.target.value)}
-                style={{ paddingRight: 68 }}
               />
               <button
                 type="button"
                 onClick={() => setVisible((v) => !v)}
-                className="bouton-lien"
-                style={{ position: 'absolute', right: 13, top: 12, fontSize: 12 }}
+                className="bouton-texte champ-ligne-action"
+                aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
               >
-                {visible ? 'masquer' : 'voir'}
+                <i className={`ph ${visible ? 'ph-eye-slash' : 'ph-eye'}`} aria-hidden="true" />
               </button>
-            </div>
-
-            {erreur && (
-              <p className="retour retour-erreur" style={{ margin: '14px 0 0' }}>
-                {erreur}
-              </p>
-            )}
-            {lienEnvoye && (
-              <p className="retour retour-ok" style={{ margin: '14px 0 0', lineHeight: 1.5 }}>
-                Si cette adresse a un accès, un lien de connexion vient d’y être envoyé. Il est
-                valable une heure.
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="bouton bouton-accent"
-              disabled={occupe}
-              style={{ width: '100%', marginTop: 24, padding: '13px 20px', fontSize: 14 }}
-            >
-              {occupe ? 'Connexion…' : 'Se connecter'}
-            </button>
-          </form>
-
-          <div
-            style={{
-              marginTop: 20,
-              borderTop: '1px dashed var(--trait-clair)',
-              paddingTop: 16,
-            }}
-          >
-            {secoursOuvert ? (
-              <>
-                <p className="aide" style={{ marginTop: 0, marginBottom: 12 }}>
-                  Saisissez votre adresse ci-dessus, puis demandez un lien. Il ouvre la session sans
-                  mot de passe.
-                </p>
-                <button
-                  type="button"
-                  className="bouton-discret"
-                  onClick={envoyerLien}
-                  disabled={occupe || !email.trim()}
-                  style={{ opacity: occupe || !email.trim() ? 0.45 : 1 }}
-                >
-                  <i className="ph ph-envelope-simple" aria-hidden="true" /> Recevoir un lien
-                </button>
-              </>
-            ) : (
-              <button type="button" className="bouton-lien" onClick={() => setSecoursOuvert(true)}>
-                Mot de passe oublié, ou pas encore défini ?
-              </button>
-            )}
+            </label>
           </div>
 
-          <p className="aide" style={{ marginTop: 22 }}>
-            Les accès sont ouverts par l’administrateur. Ils ne se créent pas depuis cet écran.
-          </p>
-        </section>
-      </div>
+          {erreur ? (
+            <p role="alert" className="retour retour-erreur connexion-retour">
+              {erreur}
+            </p>
+          ) : null}
+          {lienEnvoye ? (
+            <p role="status" className="retour retour-ok connexion-retour">
+              Si cette adresse a un accès, un lien de connexion vient d’y être envoyé. Il est valable une heure.
+            </p>
+          ) : null}
+
+          <button type="submit" className="bouton bouton-grand connexion-bouton" disabled={occupe}>
+            {occupe ? 'Connexion…' : 'Se connecter'}
+          </button>
+        </form>
+
+        <div className="connexion-pied">
+          {secoursOuvert ? (
+            <>
+              <p className="aide">
+                Saisissez votre adresse ci-dessus, puis demandez un lien : il ouvre la session sans mot de passe.
+              </p>
+              <button
+                type="button"
+                className="bouton bouton-gris"
+                onClick={envoyerLien}
+                disabled={occupe || !email.trim()}
+              >
+                <i className="ph ph-envelope-simple" aria-hidden="true" /> Recevoir un lien
+              </button>
+            </>
+          ) : (
+            <button type="button" className="bouton-texte" onClick={() => setSecoursOuvert(true)}>
+              Mot de passe oublié ou pas encore défini ?
+            </button>
+          )}
+          <p className="aide">Les accès sont ouverts par l’administrateur, pas depuis cet écran.</p>
+        </div>
+      </section>
     </main>
   );
 }

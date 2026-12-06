@@ -11,6 +11,7 @@
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { pourProxy } from '@/lib/supabase-proxy';
+import { modeDemo } from '@/lib/demo';
 
 // `/api` est hors du verrou de session : ces routes sont appelées par des
 // tâches planifiées, sans navigateur ni cookie. Elles se protègent elles-mêmes
@@ -19,6 +20,9 @@ import { pourProxy } from '@/lib/supabase-proxy';
 const PUBLIQUES = ['/connexion', '/auth', '/api'];
 
 export async function proxy(requete: NextRequest) {
+  // Mode démo du développement local (voir lib/demo.ts) : ni session ni base.
+  if (modeDemo) return NextResponse.next();
+
   const { client, reponse } = pourProxy(requete);
 
   // getUser() et pas getSession() : seul getUser() revalide le jeton auprès du

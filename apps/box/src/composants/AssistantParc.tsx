@@ -63,33 +63,21 @@ export default function AssistantParc({ disponible }: { disponible: boolean }) {
   const total = brouillon ? brouillon.series.reduce((n, s) => n + (s.au - s.du + 1), 0) : 0;
 
   return (
-    <section className="carte" style={{ marginBottom: 22 }}>
-      <div className="entete-carte">
-        <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 13,
-              background: 'var(--creme)',
-              color: 'var(--marine)',
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 19,
-            }}
-          >
-            <i className="ph-duotone ph-sparkle" aria-hidden="true" />
-          </span>
-          <span>
-            <h2 className="section-titre">Décrire le parc en une phrase</h2>
-            <p className="section-note">
-              Écrivez <strong>votre</strong> entrepôt comme vous le diriez au téléphone — le texte
-              grisé n’est qu’un exemple, pas un formulaire pré-rempli.{' '}
-              <strong>Rien n’est enregistré tant que vous n’avez pas validé.</strong>
-            </p>
+    <details className="depliant" open={brouillon ? true : undefined}>
+      <summary>
+        <span className="depliant-icone" aria-hidden="true">
+          <i className="ph-fill ph-sparkle" />
+        </span>
+        <span>
+          Décrire le parc en une phrase
+          <span className="depliant-note">
+            Écrivez votre entrepôt comme au téléphone ; l’IA prépare les tailles, tarifs et box. Rien n’est
+            enregistré sans votre validation.
           </span>
         </span>
-      </div>
+        <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
+      </summary>
+      <div className="depliant-corps">
 
       <form action={lancerAnalyse} style={{ marginTop: 18 }}>
         <textarea
@@ -112,7 +100,7 @@ export default function AssistantParc({ disponible }: { disponible: boolean }) {
       </form>
 
       {brouillon && (
-        <div style={{ marginTop: 24, borderTop: '1px dashed var(--trait-clair)', paddingTop: 20 }}>
+        <div style={{ marginTop: 24, borderTop: '0.5px solid var(--separateur)', paddingTop: 20 }}>
           <p className="groupe-titre">Proposition — corrigez avant de valider</p>
 
           {analyse?.ok && analyse.avertissements.length > 0 && (
@@ -235,7 +223,8 @@ export default function AssistantParc({ disponible }: { disponible: boolean }) {
           </form>
         </div>
       )}
-    </section>
+      </div>
+    </details>
   );
 
   function majGabarit(i: number, champs: Partial<Proposition['gabarits'][number]>) {

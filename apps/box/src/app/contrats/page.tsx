@@ -1,256 +1,161 @@
 /**
- * Contrats de location : entrées, sorties, historique.
+ * Contrats de location : qui est dans quel box, depuis quand, jusqu'à quand.
  *
- * Le loyer proposé vient du tarif en cours du gabarit, mais reste modifiable :
- * un geste commercial doit pouvoir être fait sans changer la grille tarifaire.
+ * L'état affiché vient des dates, pas du statut enregistré : un contrat signé
+ * pour le mois prochain est « à venir », une sortie annoncée reste « en
+ * cours » jusqu'au jour dit. La création se fait sur sa propre page
+ * (/contrats/nouveau), qui part de la question « quand ? ».
  */
 import Link from 'next/link';
-import { serveur } from '@/lib/supabase-serveur';
 import Cadre from '@/composants/Cadre';
-import FormulaireAction from '@/composants/FormulaireAction';
 import SortieContrat from '@/composants/SortieContrat';
-import { dateFr, euros } from '@/lib/charte';
-import { creerContrat } from './actions';
+import { chargerParc, type ContratParc } from '@/lib/parc';
+import { SITUATIONS, situationContrat, type SituationContrat } from '@/lib/etats';
+import { aujourdhuiIso } from '@/lib/echeances';
+import { dateCourte, euros, pluriel } from '@/lib/charte';
 
 export const dynamic = 'force-dynamic';
 
-type BoxLibre = {
-  id: string;
-  code: string;
-  categorie_id: string;
-  site: { nom: string } | null;
-  categorie_box: { nom: string } | null;
-};
+const FILTRES = [
+  { cle: 'en_cours', libelle: 'En cours' },
+  { cle: 'a_venir', libelle: 'À venir' },
+  { cle: 'termine', libelle: 'Terminés' },
+  { cle: 'tous', libelle: 'Tous' },
+] as const;
 
-type ContratLigne = {
-  id: string;
-  reference: string;
-  debut: string;
-  fin_effective: string | null;
-  preavis_jours: number;
-  loyer_mensuel_cents: number;
-  depot_garantie_cents: number;
-  statut: string;
-  client: { nom: string; raison_sociale: string | null; type: string } | null;
-  box: { code: string } | null;
-};
+type Filtre = (typeof FILTRES)[number]['cle'];
 
-export default async function Contrats() {
-  const sanity = await serveur();
+function dansFiltre(s: SituationContrat, f: Filtre): boolean {
+  if (f === 'tous') return true;
+  if (f === 'en_cours') return s === 'en_cours' || s === 'sortie_prevue';
+  return s === f;
+}
 
-  const [{ data: clientsData }, { data: boxData }, { data: tarifData }, { data: contratsData }] =
-    await Promise.all([
-      sanity.from('client').select('id, nom, raison_sociale, type').is('archive_le', null).order('nom'),
-      sanity
-        .from('box')
-        .select('id, code, categorie_id, site(nom), categorie_box(nom)')
-        .is('archive_le', null)
-        .eq('statut', 'disponible')
-        .order('code'),
-      sanity
-        .from('tarif')
-        .select('categorie_id, montant_mensuel_cents, applicable_du')
-        .is('applicable_au', null)
-        .order('applicable_du', { ascending: false }),
-      sanity
-        .from('contrat')
-        .select(
-          'id, reference, debut, fin_effective, preavis_jours, loyer_mensuel_cents, depot_garantie_cents, statut, client(nom, raison_sociale, type), box(code)',
-        )
-        .order('debut', { ascending: false }),
-    ]);
+function periode(c: ContratParc, s: SituationContrat): string {
+  if (s === 'a_venir') return `Entrée le ${dateCourte(c.debut)}${c.fin ? `, jusqu’au ${dateCourte(c.fin)}` : ''}`;
+  if (s === 'en_cours') return `Depuis le ${dateCourte(c.debut)}`;
+  if (s === 'sortie_prevue') return `Depuis le ${dateCourte(c.debut)}, sortie le ${dateCourte(c.fin)}`;
+  return `Du ${dateCourte(c.debut)} au ${dateCourte(c.fin)}`;
+}
 
-  const clients = (clientsData ?? []) as {
-    id: string;
-    nom: string;
-    raison_sociale: string | null;
-    type: string;
-  }[];
-  const boxLibres = (boxData ?? []) as unknown as BoxLibre[];
-  const contrats = (contratsData ?? []) as unknown as ContratLigne[];
+export default async function Contrats({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const lu = typeof sp.voir === 'string' ? sp.voir : 'en_cours';
+  const filtre: Filtre = FILTRES.some((f) => f.cle === lu) ? (lu as Filtre) : 'en_cours';
 
-  const tarifParCategorie = new Map<string, number>();
-  for (const t of (tarifData ?? []) as { categorie_id: string; montant_mensuel_cents: number }[]) {
-    if (!tarifParCategorie.has(t.categorie_id)) {
-      tarifParCategorie.set(t.categorie_id, t.montant_mensuel_cents);
-    }
-  }
+  const parc = await chargerParc();
+  const aujourdhui = aujourdhuiIso();
 
-  const actifs = contrats.filter((c) => c.statut === 'actif');
-  const loyerTotal = actifs.reduce((n, c) => n + c.loyer_mensuel_cents, 0);
-  const depotsDetenus = actifs.reduce((n, c) => n + c.depot_garantie_cents, 0);
-  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const avecSituation = parc.contrats.map((c) => ({ c, s: situationContrat(c, aujourdhui) }));
+  const enCours = avecSituation.filter(({ s }) => s === 'en_cours' || s === 'sortie_prevue');
+  const loyers = enCours.reduce((n, { c }) => n + c.loyer_mensuel_cents, 0);
+  const depots = enCours.reduce((n, { c }) => n + c.depot_garantie_cents, 0);
 
-  const optionsClients = clients.map((c) => ({
-    valeur: c.id,
-    libelle: c.type === 'societe' ? (c.raison_sociale ?? c.nom) : c.nom,
-  }));
+  const compte: Record<Filtre, number> = {
+    en_cours: enCours.length,
+    a_venir: avecSituation.filter(({ s }) => s === 'a_venir').length,
+    termine: avecSituation.filter(({ s }) => s === 'termine').length,
+    tous: avecSituation.length,
+  };
 
-  // Le libellé du box porte son tarif : sans lui, il faut retourner au
-  // paramétrage pour savoir quel loyer saisir.
-  const optionsBox = boxLibres.map((b) => {
-    const prix = tarifParCategorie.get(b.categorie_id);
-    const morceaux = [b.code, b.categorie_box?.nom, prix !== undefined ? euros(prix) : 'sans tarif'];
-    return { valeur: b.id, libelle: morceaux.filter(Boolean).join(' · ') };
-  });
-
-  const manqueQuelqueChose = clients.length === 0 || boxLibres.length === 0;
+  const visibles = avecSituation
+    .filter(({ s }) => dansFiltre(s, filtre))
+    .sort((x, y) => {
+      // À venir : le plus proche d'abord. Le reste : le plus récent d'abord.
+      if (filtre === 'a_venir') return x.c.debut < y.c.debut ? -1 : 1;
+      return x.c.debut < y.c.debut ? 1 : -1;
+    });
 
   return (
     <Cadre actif="/contrats">
-      <div style={{ marginBottom: 26 }}>
-        <h1 className="hero-titre" style={{ fontSize: 32 }}>
-          Contrats
-        </h1>
-        <p className="hero-appui" style={{ maxWidth: '68ch' }}>
-          {actifs.length} contrat{actifs.length > 1 ? 's' : ''} en cours pour{' '}
-          <strong>{euros(loyerTotal)}</strong> de loyer mensuel.
-          {depotsDetenus > 0 && <> {euros(depotsDetenus)} de dépôts de garantie détenus.</>}
-        </p>
-      </div>
-
-      <section className="carte" style={{ marginBottom: 22 }}>
-        <h2 className="section-titre">Nouvelle entrée</h2>
-        <p className="section-note">
-          Seuls les box disponibles apparaissent. Le loyer proposé est celui du gabarit — modifiez-le
-          pour un geste commercial, la grille tarifaire ne bouge pas.
-        </p>
-
-        <div style={{ marginTop: 20 }}>
-          {manqueQuelqueChose ? (
-            <p className="aide" style={{ margin: 0, fontStyle: 'italic' }}>
-              {clients.length === 0 ? (
-                <>
-                  Créez d’abord un client depuis la page{' '}
-                  <Link href="/clients">Clients</Link>.
-                </>
-              ) : (
-                <>
-                  Aucun box disponible. Ajoutez-en depuis le{' '}
-                  <Link href="/parametrage">paramétrage</Link>, ou libérez-en un ci-dessous.
-                </>
-              )}
-            </p>
-          ) : (
-            <FormulaireAction
-              action={creerContrat}
-              bouton="Enregistrer l’entrée"
-              champs={[
-                {
-                  nom: 'client_id',
-                  libelle: 'Client',
-                  type: 'select',
-                  obligatoire: true,
-                  options: optionsClients,
-                  colonnes: 2,
-                },
-                {
-                  nom: 'box_id',
-                  libelle: 'Box disponible',
-                  type: 'select',
-                  obligatoire: true,
-                  options: optionsBox,
-                  colonnes: 2,
-                },
-                {
-                  nom: 'debut',
-                  libelle: 'Date d’entrée',
-                  type: 'date',
-                  obligatoire: true,
-                  defaut: aujourdhui,
-                },
-                {
-                  nom: 'loyer',
-                  libelle: 'Loyer mensuel (€)',
-                  obligatoire: true,
-                  aide: 'Repris du gabarit, modifiable',
-                },
-                { nom: 'depot', libelle: 'Dépôt de garantie (€)', aide: 'Laisser vide si aucun' },
-                {
-                  nom: 'preavis_jours',
-                  libelle: 'Préavis (jours)',
-                  type: 'number',
-                  obligatoire: true,
-                  defaut: '30',
-                },
-                { nom: 'note', libelle: 'Note interne', colonnes: 2 },
-              ]}
-            />
-          )}
-        </div>
-      </section>
-
-      <section className="carte">
-        <div className="entete-carte">
-          <h2 className="section-titre">Tous les contrats</h2>
-          <span style={{ display: 'flex', gap: 8 }}>
-            <span className="etiq etiq-verte">{actifs.length} en cours</span>
-            <span className="etiq etiq-douce">{contrats.length - actifs.length} clos</span>
-          </span>
-        </div>
-
-        {contrats.length === 0 ? (
-          <p className="aide" style={{ marginTop: 16, fontStyle: 'italic' }}>
-            Aucun contrat pour l’instant.
+      <header className="entete-page">
+        <div>
+          <h1 className="titre-page">Contrats</h1>
+          <p className="sous-titre">
+            {pluriel(enCours.length, 'contrat en cours', 'contrats en cours')} · {euros(loyers)} de loyers par mois
+            {depots > 0 ? ` · ${euros(depots)} de dépôts détenus` : ''}
           </p>
-        ) : (
-          <div className="tableau-cadre">
-            <table className="tableau">
-              <thead>
-                <tr>
-                  <th>Référence</th>
-                  <th>Client</th>
-                  <th>Box</th>
-                  <th>Entrée</th>
-                  <th>Sortie</th>
-                  <th>Loyer</th>
-                  <th>État</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {contrats.map((c) => {
-                  const nom =
-                    c.client?.type === 'societe'
-                      ? (c.client?.raison_sociale ?? c.client?.nom)
-                      : c.client?.nom;
-                  return (
-                    <tr key={c.id} className={c.statut !== 'actif' ? 'ligne-close' : undefined}>
-                      <td className="cellule-forte">{c.reference}</td>
-                      <td>{nom ?? '—'}</td>
-                      <td>
-                        <span className="etiq etiq-douce" style={{ fontSize: 11 }}>
-                          {c.box?.code ?? '—'}
-                        </span>
-                      </td>
-                      <td>{dateFr(c.debut)}</td>
-                      <td>{c.fin_effective ? dateFr(c.fin_effective) : '—'}</td>
-                      <td className="cellule-forte">{euros(c.loyer_mensuel_cents)}</td>
-                      <td>
-                        <span
-                          className={`etiq ${c.statut === 'actif' ? 'etiq-verte' : 'etiq-douce'}`}
-                        >
-                          {c.statut === 'actif' ? 'En cours' : 'Clos'}
-                        </span>
-                      </td>
-                      <td>
-                        {c.statut === 'actif' && (
-                          <SortieContrat
-                            contratId={c.id}
-                            reference={c.reference}
-                            codeBox={c.box?.code ?? '?'}
-                            debut={c.debut}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        </div>
+        <div className="actions-page">
+          <Link className="bouton" href="/contrats/nouveau">
+            <i className="ph ph-plus" aria-hidden="true" />
+            Nouveau contrat
+          </Link>
+        </div>
+      </header>
+
+      <nav className="segments segments-defilants" aria-label="Contrats affichés">
+        {FILTRES.map((f) => (
+          <Link
+            key={f.cle}
+            href={f.cle === 'en_cours' ? '/contrats' : `/contrats?voir=${f.cle}`}
+            aria-current={filtre === f.cle ? 'page' : undefined}
+          >
+            {f.libelle}
+            <span className="compte-seg">{compte[f.cle]}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {parc.contrats.length === 0 ? (
+        <div className="vide">
+          <i className="ph ph-file-text vide-icone" aria-hidden="true" />
+          <h2 className="vide-titre">Aucun contrat</h2>
+          <p className="vide-texte">
+            Un contrat relie un client à un box pour une période. Commencez par la date d’entrée : seuls les box
+            libres à ce moment-là vous seront proposés.
+          </p>
+          <Link className="bouton bouton-grand" href="/contrats/nouveau">
+            Créer le premier contrat
+          </Link>
+        </div>
+      ) : (
+        <ul className="liste">
+          {visibles.length === 0 ? (
+            <li className="liste-vide">Aucun contrat dans cette catégorie.</li>
+          ) : (
+            visibles.map(({ c, s }) => {
+              const box = parc.codes.get(c.box_id);
+              const sortiePossible = c.statut === 'actif' && c.fin_effective === null && s !== 'termine';
+              return (
+                <li className="rangee rangee-contrat" key={c.id}>
+                  <span>
+                    <span className="rangee-titre">{c.client_nom}</span>
+                    <span className="rangee-detail">
+                      <Link href={`/box/${c.box_id}`}>Box {box?.code ?? '?'}</Link>
+                      {box ? ` · ${box.categorie_nom}` : ''} · {periode(c, s)}
+                    </span>
+                    <span className="rangee-detail tabulaire">
+                      {c.reference} · préavis {c.preavis_jours} j
+                      {c.depot_garantie_cents > 0 ? ` · dépôt ${euros(c.depot_garantie_cents)}` : ''}
+                    </span>
+                  </span>
+                  <span className="rangee-fin rangee-fin-pile">
+                    <span className="rangee-valeur">{euros(c.loyer_mensuel_cents)} / mois</span>
+                    <span className={`pastille ${SITUATIONS[s].classe}`}>{SITUATIONS[s].libelle}</span>
+                  </span>
+                  {sortiePossible ? (
+                    <div className="rangee-pied">
+                      <SortieContrat
+                        contratId={c.id}
+                        reference={c.reference}
+                        codeBox={box?.code ?? '?'}
+                        debut={c.debut}
+                        finPrevue={c.fin_prevue}
+                        aujourdhui={aujourdhui}
+                      />
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })
+          )}
+        </ul>
+      )}
     </Cadre>
   );
 }

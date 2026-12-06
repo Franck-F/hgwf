@@ -12,17 +12,20 @@ import { useFormStatus } from 'react-dom';
 import { annulerEcheance, marquerPayee } from '@/app/echeances/actions';
 import { aujourdhuiIso } from '@/lib/echeances';
 
-function Soumettre({ libelle, accent }: { libelle: string; accent?: boolean }) {
+function Soumettre({ libelle, classe = 'bouton bouton-petit' }: { libelle: string; classe?: string }) {
   const { pending } = useFormStatus();
   return (
-    <button
-      type="submit"
-      className={`bouton${accent ? ' bouton-accent' : ''}`}
-      disabled={pending}
-      style={{ fontSize: 12.5, padding: '9px 14px' }}
-    >
-      {pending ? '…' : libelle}
+    <button type="submit" className={classe} disabled={pending}>
+      {pending ? 'Enregistrement…' : libelle}
     </button>
+  );
+}
+
+function Fait({ texte }: { texte: string }) {
+  return (
+    <span role="status" className="retour retour-ok">
+      <i className="ph-fill ph-check-circle" aria-hidden="true" /> {texte}
+    </span>
   );
 }
 
@@ -30,42 +33,47 @@ export function EncaisserEcheance({ echeanceId }: { echeanceId: string }) {
   const [ouvert, setOuvert] = useState(false);
   const [resultat, agir] = useActionState(marquerPayee, null);
 
-  if (resultat?.ok) return <span className="retour retour-ok">✓ encaissé</span>;
+  if (resultat?.ok) return <Fait texte="Encaissé" />;
 
   if (!ouvert) {
     return (
-      <button type="button" className="bouton-discret" onClick={() => setOuvert(true)}>
+      <button type="button" className="bouton bouton-gris bouton-petit" onClick={() => setOuvert(true)}>
         <i className="ph ph-check" aria-hidden="true" /> Encaisser
       </button>
     );
   }
 
   return (
-    <form action={agir} style={{ display: 'grid', gap: 8, minWidth: 190 }}>
+    <form action={agir} className="sortie-formulaire">
       <input type="hidden" name="echeance_id" value={echeanceId} />
-      <input
-        className="champ"
-        type="date"
-        name="paye_le"
-        required
-        defaultValue={aujourdhuiIso()}
-        style={{ padding: '8px 10px', fontSize: 12.5 }}
-      />
-      <select className="champ" name="moyen_paiement" style={{ padding: '8px 10px', fontSize: 12.5 }}>
-        <option value="">Moyen non précisé</option>
-        <option>Prélèvement</option>
-        <option>Virement</option>
-        <option>Carte</option>
-        <option>Chèque</option>
-        <option>Espèces</option>
-      </select>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Soumettre libelle="Confirmer" accent />
-        <button type="button" className="bouton-discret" onClick={() => setOuvert(false)}>
+      <div className="grille-champs">
+        <label>
+          <span className="etiquette">Payé le</span>
+          <input className="champ" type="date" name="paye_le" required defaultValue={aujourdhuiIso()} />
+        </label>
+        <label>
+          <span className="etiquette">Moyen de paiement</span>
+          <select className="champ" name="moyen_paiement" defaultValue="">
+            <option value="">Non précisé</option>
+            <option>Prélèvement</option>
+            <option>Virement</option>
+            <option>Carte</option>
+            <option>Chèque</option>
+            <option>Espèces</option>
+          </select>
+        </label>
+      </div>
+      <div className="barre-actions">
+        <Soumettre libelle="Confirmer l’encaissement" />
+        <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setOuvert(false)}>
           Annuler
         </button>
+        {resultat && !resultat.ok ? (
+          <span role="alert" className="retour retour-erreur">
+            {resultat.erreur}
+          </span>
+        ) : null}
       </div>
-      {resultat && !resultat.ok && <span className="retour retour-erreur">{resultat.erreur}</span>}
     </form>
   );
 }
@@ -74,34 +82,34 @@ export function AnnulerEcheance({ echeanceId }: { echeanceId: string }) {
   const [ouvert, setOuvert] = useState(false);
   const [resultat, agir] = useActionState(annulerEcheance, null);
 
-  if (resultat?.ok) return <span className="retour retour-ok">✓ annulé</span>;
+  if (resultat?.ok) return <Fait texte="Loyer annulé" />;
 
   if (!ouvert) {
     return (
-      <button type="button" className="bouton-lien" onClick={() => setOuvert(true)}>
-        annuler
+      <button type="button" className="bouton-texte bouton-texte-discret" onClick={() => setOuvert(true)}>
+        Annuler ce loyer…
       </button>
     );
   }
 
   return (
-    <form action={agir} style={{ display: 'grid', gap: 8, minWidth: 210 }}>
+    <form action={agir} className="sortie-formulaire">
       <input type="hidden" name="echeance_id" value={echeanceId} />
-      <input
-        className="champ"
-        name="motif"
-        required
-        maxLength={200}
-        placeholder="Motif — obligatoire"
-        style={{ padding: '8px 10px', fontSize: 12.5 }}
-      />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Soumettre libelle="Annuler le loyer" />
-        <button type="button" className="bouton-discret" onClick={() => setOuvert(false)}>
+      <label>
+        <span className="etiquette">Motif de l’annulation (obligatoire)</span>
+        <input className="champ" name="motif" required maxLength={200} placeholder="Geste commercial, erreur de saisie…" />
+      </label>
+      <div className="barre-actions">
+        <Soumettre libelle="Annuler le loyer" classe="bouton bouton-destructif bouton-petit" />
+        <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setOuvert(false)}>
           Revenir
         </button>
+        {resultat && !resultat.ok ? (
+          <span role="alert" className="retour retour-erreur">
+            {resultat.erreur}
+          </span>
+        ) : null}
       </div>
-      {resultat && !resultat.ok && <span className="retour retour-erreur">{resultat.erreur}</span>}
     </form>
   );
 }
@@ -124,8 +132,8 @@ export function LancerRelances({
 
   if (resultat) {
     return (
-      <span className={`retour ${resultat.ok ? 'retour-ok' : 'retour-erreur'}`}>
-        {resultat.ok ? `✓ ${resultat.message}` : resultat.message}
+      <span role="status" className={`retour ${resultat.ok ? 'retour-ok' : 'retour-erreur'}`}>
+        {resultat.message}
       </span>
     );
   }
@@ -136,26 +144,28 @@ export function LancerRelances({
     return (
       <button
         type="button"
-        className="bouton-discret"
+        className="bouton bouton-gris"
         onClick={() => setConfirme(true)}
         disabled={nombreEnRetard === 0}
-        style={{ opacity: nombreEnRetard === 0 ? 0.45 : 1 }}
       >
         <i className="ph ph-paper-plane-tilt" aria-hidden="true" /> Relancer les retards
+        {nombreEnRetard > 0 ? ` (${nombreEnRetard})` : ''}
       </button>
     );
   }
 
   return (
-    <form action={agir} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-      <span className="aide" style={{ marginTop: 0 }}>
-        Un e-mail partira pour chaque loyer en retard jamais relancé. Un e-mail envoyé ne se
+    <form action={agir} className="sortie-formulaire">
+      <p className="aide">
+        Un e-mail partira pour chaque loyer en retard jamais relancé ({nombreEnRetard}). Un e-mail envoyé ne se
         rattrape pas.
-      </span>
-      <Soumettre libelle="Envoyer" />
-      <button type="button" className="bouton-discret" onClick={() => setConfirme(false)}>
-        Annuler
-      </button>
+      </p>
+      <div className="barre-actions">
+        <Soumettre libelle="Envoyer les relances" />
+        <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setConfirme(false)}>
+          Annuler
+        </button>
+      </div>
     </form>
   );
 }
@@ -167,13 +177,13 @@ export function GenererEcheances({
 }) {
   const [resultat, agir] = useActionState(async () => action(), null);
   return (
-    <form action={agir} style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-      <Soumettre libelle="Générer les loyers manquants" accent />
-      {resultat && (
-        <span className={`retour ${resultat.ok ? 'retour-ok' : 'retour-erreur'}`}>
-          {resultat.ok ? `✓ ${resultat.message}` : resultat.erreur}
+    <form action={agir} className="barre-actions barre-actions-nue">
+      <Soumettre libelle="Générer les loyers manquants" classe="bouton" />
+      {resultat ? (
+        <span role="status" className={`retour ${resultat.ok ? 'retour-ok' : 'retour-erreur'}`}>
+          {resultat.ok ? resultat.message : resultat.erreur}
         </span>
-      )}
+      ) : null}
     </form>
   );
 }

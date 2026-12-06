@@ -3,25 +3,23 @@ import { redirect } from 'next/navigation';
 import { serveur } from '@/lib/supabase-serveur';
 
 /**
- * Structure commune : un fond crème, un grand panneau blanc arrondi, et le
- * rail d'icônes marine qui déborde sur la gauche.
+ * Structure commune, à la manière d'une app Apple :
+ *   - sur ordinateur, une barre latérale translucide, toujours visible, avec
+ *     une icône ET un libellé par rubrique ;
+ *   - sur téléphone, une barre d'onglets en bas, à portée du pouce, dont
+ *     l'onglet actif passe en icône pleine.
  *
- * La navigation vit **uniquement** dans le rail. Elle était aussi répétée en
- * haut : deux chemins vers la même page, donc deux états actifs à tenir
- * synchronisés pour rien. La barre du haut ne garde que l'identité et la
- * sortie.
- *
- * Le rail ne porte que des icônes : chacune a donc un `title` et un
- * `aria-label`, sinon la navigation devient illisible au lecteur d'écran et
- * devinette à la souris.
+ * Les rubriques portent le nom de ce qu'elles contiennent (« Disponibilité »,
+ * « Loyers ») plutôt qu'un « Accueil » qui ne dit rien. La sortie vit avec le
+ * compte : en bas de la barre latérale, et en pied de page sur téléphone.
  */
 
 const ONGLETS = [
-  { href: '/', libelle: 'Occupation', icone: 'ph-squares-four' },
-  { href: '/clients', libelle: 'Clients', icone: 'ph-users-three' },
+  { href: '/', libelle: 'Disponibilité', icone: 'ph-squares-four' },
   { href: '/contrats', libelle: 'Contrats', icone: 'ph-file-text' },
+  { href: '/clients', libelle: 'Clients', icone: 'ph-users' },
   { href: '/echeances', libelle: 'Loyers', icone: 'ph-receipt' },
-  { href: '/parametrage', libelle: 'Paramétrage', icone: 'ph-sliders-horizontal' },
+  { href: '/parametrage', libelle: 'Parc', icone: 'ph-warehouse' },
 ];
 
 async function seDeconnecter() {
@@ -43,44 +41,70 @@ export default async function Cadre({
     data: { user },
   } = await client.auth.getUser();
 
-  const page = ONGLETS.find((o) => o.href === actif);
-
   return (
-    <div className="scene">
-      <div className="panneau">
-        <nav className="rail" aria-label="Navigation principale">
-          {ONGLETS.map((o) => (
-            <Link
-              key={o.href}
-              href={o.href}
-              title={o.libelle}
-              aria-label={o.libelle}
-              aria-current={actif === o.href ? 'page' : undefined}
-            >
-              <i className={`ph-duotone ${o.icone}`} aria-hidden="true" />
-            </Link>
-          ))}
+    <div className="app">
+      <aside className="laterale">
+        <Link href="/" className="marque">
+          <span className="marque-icone" aria-hidden="true">
+            <i className="ph-fill ph-warehouse" />
+          </span>
+          <span>
+            <span className="marque-nom">Box de stockage</span>
+            <span className="marque-sous">HGWF Cargo</span>
+          </span>
+        </Link>
+
+        <nav aria-label="Rubriques">
+          <ul className="nav">
+            {ONGLETS.map((o) => (
+              <li key={o.href}>
+                <Link href={o.href} aria-current={actif === o.href ? 'page' : undefined}>
+                  <i className={`ph ${o.icone}`} aria-hidden="true" />
+                  {o.libelle}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </nav>
 
-        <div className="barre">
-          <span className="identite">
-            <span className="identite-nom">Box de stockage</span>
-            <span className="identite-fil">HGWF Cargo{page && ` · ${page.libelle}`}</span>
+        <div className="nav-compte">
+          <span className="nav-compte-email" title={user?.email ?? undefined}>
+            {user?.email}
           </span>
-
-          <span className="barre-espace" />
-
-          <span className="identite-compte">{user?.email}</span>
-
           <form action={seDeconnecter}>
-            <button className="bouton-discret" type="submit">
-              <i className="ph ph-sign-out" aria-hidden="true" /> Se déconnecter
+            <button className="bouton-texte" type="submit">
+              Se déconnecter
             </button>
           </form>
         </div>
+      </aside>
 
-        <div className="corps">{children}</div>
-      </div>
+      <main className="contenu">
+        <div className="contenu-interieur">
+          {children}
+
+          <div className="compte-mobile">
+            <span className="nav-compte-email">{user?.email}</span>
+            <form action={seDeconnecter}>
+              <button className="bouton-texte" type="submit">
+                Se déconnecter
+              </button>
+            </form>
+          </div>
+        </div>
+      </main>
+
+      <nav className="onglets" aria-label="Rubriques">
+        {ONGLETS.map((o) => {
+          const courant = actif === o.href;
+          return (
+            <Link key={o.href} href={o.href} aria-current={courant ? 'page' : undefined}>
+              <i className={`${courant ? 'ph-fill' : 'ph'} ${o.icone}`} aria-hidden="true" />
+              {o.libelle}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

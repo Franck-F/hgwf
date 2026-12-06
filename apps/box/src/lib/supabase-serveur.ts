@@ -4,8 +4,9 @@
  */
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { clientDemo, modeDemo } from './demo';
 
-export async function serveur() {
+async function reel() {
   const magasin = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,4 +26,10 @@ export async function serveur() {
       },
     },
   );
+}
+
+export async function serveur(): ReturnType<typeof reel> {
+  // Développement local seulement (voir lib/demo.ts) : jamais en production.
+  if (modeDemo) return clientDemo() as unknown as Awaited<ReturnType<typeof reel>>;
+  return reel();
 }

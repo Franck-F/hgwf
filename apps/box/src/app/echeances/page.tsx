@@ -1,10 +1,12 @@
 /**
- * Loyers dus : ce qui est encaissé, ce qui est en attente, ce qui est en
- * retard.
+ * Loyers : ce qui est en retard, ce qui arrive, ce qui est encaissé.
  *
  * Une échéance est un loyer interne, pas une facture au sens légal : elle ne
  * porte aucune numérotation fiscale et n'engage rien vis-à-vis de
  * l'administration. La facturation reste à trancher.
+ *
+ * L'écran s'ouvre sur ce qui demande une action (retards, puis loyers à
+ * échoir) ; l'historique reste à un onglet.
  */
 import Link from 'next/link';
 import { serveur } from '@/lib/supabase-serveur';
@@ -18,8 +20,9 @@ import {
 import { genererEcheances } from './actions';
 import { lancerRelances } from './relance';
 import { DELAI_DE_GRACE } from '@/lib/relances';
-import { dateFr, euros } from '@/lib/charte';
+import { dateCourte, euros } from '@/lib/charte';
 import { aujourdhuiIso, libellePeriode } from '@/lib/echeances';
+import { nomClient } from '@/lib/parc';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,241 +40,226 @@ type Echeance = {
   note: string | null;
   contrat: {
     reference: string;
+    box_id?: string;
     client: { nom: string; raison_sociale: string | null; type: string } | null;
     box: { code: string } | null;
   } | null;
 };
 
-export default async function Echeances() {
-  const sanity = await serveur();
+type Etat = 'retard' | 'a_echoir' | 'payee' | 'annulee';
 
+const VUES = [
+  { cle: 'a_traiter', libelle: 'À traiter' },
+  { cle: 'payee', libelle: 'Encaissés' },
+  { cle: 'annulee', libelle: 'Annulés' },
+  { cle: 'tous', libelle: 'Tous' },
+] as const;
+
+type Vue = (typeof VUES)[number]['cle'];
+
+const PASTILLES: Record<Etat, { libelle: string; classe: string }> = {
+  retard: { libelle: 'En retard', classe: 'etat-erreur' },
+  a_echoir: { libelle: 'À échoir', classe: 'etat-teinte' },
+  payee: { libelle: 'Encaissé', classe: 'etat-libre' },
+  annulee: { libelle: 'Annulé', classe: 'etat-occupe' },
+};
+
+export default async function Echeances({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const lu = typeof sp.voir === 'string' ? sp.voir : 'a_traiter';
+  const vue: Vue = VUES.some((v) => v.cle === lu) ? (lu as Vue) : 'a_traiter';
+
+  const sanity = await serveur();
   const { data } = await sanity
     .from('echeance')
     .select(
-      'id, periode_debut, periode_fin, montant_cents, jours_factures, jours_periode, statut, relance_envoyee_le, paye_le, moyen_paiement, note, contrat(reference, client(nom, raison_sociale, type), box(code))',
+      'id, periode_debut, periode_fin, montant_cents, jours_factures, jours_periode, statut, relance_envoyee_le, paye_le, moyen_paiement, note, contrat(reference, box_id, client(nom, raison_sociale, type), box(code))',
     )
     .order('periode_debut', { ascending: false });
 
   const echeances = (data ?? []) as unknown as Echeance[];
   const aujourdhui = aujourdhuiIso();
 
-  const dues = echeances.filter((e) => e.statut === 'due');
-  const enRetard = dues.filter((e) => e.periode_fin < aujourdhui);
-  const payees = echeances.filter((e) => e.statut === 'payee');
-  const aRelancer = enRetard.filter((e) => !e.relance_envoyee_le);
+  const etatDe = (e: Echeance): Etat =>
+    e.statut === 'payee' ? 'payee' : e.statut === 'annulee' ? 'annulee' : e.periode_fin < aujourdhui ? 'retard' : 'a_echoir';
 
-  const somme = (liste: Echeance[]) => liste.reduce((n, e) => n + e.montant_cents, 0);
+  const avecEtat = echeances.map((e) => ({ e, etat: etatDe(e) }));
+  const de = (etat: Etat) => avecEtat.filter((x) => x.etat === etat);
+  const somme = (liste: { e: Echeance }[]) => liste.reduce((n, { e }) => n + e.montant_cents, 0);
+
+  const enRetard = de('retard');
+  const aEchoir = de('a_echoir');
+  const payees = de('payee');
+  const annulees = de('annulee');
+  const aRelancer = enRetard.filter(({ e }) => !e.relance_envoyee_le).length;
+
+  const compte: Record<Vue, number> = {
+    a_traiter: enRetard.length + aEchoir.length,
+    payee: payees.length,
+    annulee: annulees.length,
+    tous: avecEtat.length,
+  };
+
+  const visibles = avecEtat
+    .filter(({ etat }) =>
+      vue === 'tous' ? true : vue === 'a_traiter' ? etat === 'retard' || etat === 'a_echoir' : etat === vue,
+    )
+    .sort((x, y) => {
+      // À traiter : les retards d'abord, du plus ancien au plus récent.
+      if (vue === 'a_traiter') {
+        if (x.etat !== y.etat) return x.etat === 'retard' ? -1 : 1;
+        return x.e.periode_debut < y.e.periode_debut ? -1 : 1;
+      }
+      return x.e.periode_debut < y.e.periode_debut ? 1 : -1;
+    });
 
   return (
     <Cadre actif="/echeances">
-      <div style={{ marginBottom: 26 }}>
-        <h1 className="hero-titre" style={{ fontSize: 32 }}>
-          Loyers dus
-        </h1>
-        <p className="hero-appui" style={{ maxWidth: '68ch' }}>
-          Le loyer est dû d’avance : le mois en cours est émis en entier dès son premier jour, au
-          prorata seulement si le contrat commence ou se termine dedans. Ce sont des loyers
-          internes, <strong>pas des factures</strong> au sens légal.
-        </p>
-      </div>
-
-      <div className="grille-hero" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-        <Chiffre
-          valeur={euros(somme(enRetard))}
-          libelle={`En retard · ${enRetard.length}`}
-          icone="ph-warning-circle"
-          alerte={enRetard.length > 0}
-        />
-        <Chiffre
-          valeur={euros(somme(dues) - somme(enRetard))}
-          libelle={`À échoir · ${dues.length - enRetard.length}`}
-          icone="ph-hourglass-medium"
-        />
-        <Chiffre valeur={euros(somme(payees))} libelle={`Encaissé · ${payees.length}`} icone="ph-check-circle" />
-        <Chiffre valeur={String(echeances.length)} libelle="Loyers au total" icone="ph-receipt" />
-      </div>
-
-      <section className="carte" style={{ marginTop: 22, marginBottom: 22 }}>
-        <div className="entete-carte">
-          <span>
-            <h2 className="section-titre">Générer les loyers</h2>
-            <p className="section-note">
-              Calcule ce qui manque pour tous les contrats, jusqu’à la fin du mois en cours.
-              Relancer deux fois ne crée rien en double.
-            </p>
-          </span>
+      <header className="entete-page">
+        <div>
+          <h1 className="titre-page">Loyers</h1>
+          <p className="sous-titre">
+            Dus d’avance, au mois ; au prorata quand un contrat commence ou se termine en cours de mois. Ce sont des
+            loyers internes, pas des factures.
+          </p>
         </div>
-        <div style={{ marginTop: 18, display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-          <GenererEcheances action={genererEcheances} />
-          <LancerRelances action={lancerRelances} nombreEnRetard={aRelancer.length} />
+      </header>
+
+      <section className="section" aria-label="Résumé">
+        <div className="chiffres">
+          <div className="chiffre">
+            <span className="chiffre-tete">
+              <span className="chiffre-point" style={{ background: 'var(--erreur)' }} aria-hidden="true" />
+              En retard
+            </span>
+            <span className="chiffre-valeur" style={enRetard.length ? { color: 'var(--erreur)' } : undefined}>
+              {euros(somme(enRetard))}
+            </span>
+            <span className="chiffre-detail">
+              {enRetard.length} loyer{enRetard.length > 1 ? 's' : ''}
+              {aRelancer ? ` · ${aRelancer} à relancer` : ''}
+            </span>
+          </div>
+          <div className="chiffre">
+            <span className="chiffre-tete">
+              <span className="chiffre-point" style={{ background: 'var(--teinte)' }} aria-hidden="true" />À échoir
+            </span>
+            <span className="chiffre-valeur">{euros(somme(aEchoir))}</span>
+            <span className="chiffre-detail">
+              {aEchoir.length} loyer{aEchoir.length > 1 ? 's' : ''}
+            </span>
+          </div>
+          <div className="chiffre">
+            <span className="chiffre-tete">
+              <span className="chiffre-point" style={{ background: 'var(--libre)' }} aria-hidden="true" />
+              Encaissé
+            </span>
+            <span className="chiffre-valeur">{euros(somme(payees))}</span>
+            <span className="chiffre-detail">
+              {payees.length} loyer{payees.length > 1 ? 's' : ''}
+            </span>
+          </div>
         </div>
-        <p className="aide" style={{ marginTop: 14 }}>
-          Une relance part {DELAI_DE_GRACE} jours après la fin de période, une seule fois par
-          loyer. {aRelancer.length === 0
-            ? 'Aucun loyer n’est éligible pour l’instant.'
-            : `${aRelancer.length} loyer${aRelancer.length > 1 ? 's' : ''} éligible${aRelancer.length > 1 ? 's' : ''}.`}
-        </p>
       </section>
 
-      <section className="carte">
-        <div className="entete-carte">
-          <h2 className="section-titre">Tous les loyers</h2>
-          <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {enRetard.length > 0 && (
-              <span className="etiq etiq-corail">{enRetard.length} en retard</span>
-            )}
-            <span className="etiq etiq-douce">{dues.length} dus</span>
-            <span className="etiq etiq-verte">{payees.length} encaissés</span>
-          </span>
+      <section className="section carte" aria-labelledby="titre-mois">
+        <h2 className="carte-titre" id="titre-mois">
+          Chaque mois
+        </h2>
+        <p className="section-note">
+          Générez les loyers manquants de tous les contrats jusqu’à la fin du mois (relancer deux fois ne crée rien
+          en double), puis relancez les retards : un e-mail par loyer, {DELAI_DE_GRACE} jours après la fin de période,
+          une seule fois.
+        </p>
+        <div className="barre-actions">
+          <GenererEcheances action={genererEcheances} />
+          <LancerRelances action={lancerRelances} nombreEnRetard={aRelancer} />
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="titre-loyers">
+        <div className="section-entete">
+          <h2 className="section-titre" id="titre-loyers">
+            Détail
+          </h2>
+          <nav className="segments" aria-label="Loyers affichés">
+            {VUES.map((v) => (
+              <Link
+                key={v.cle}
+                href={v.cle === 'a_traiter' ? '/echeances' : `/echeances?voir=${v.cle}`}
+                aria-current={vue === v.cle ? 'page' : undefined}
+              >
+                {v.libelle}
+                <span className="compte-seg">{compte[v.cle]}</span>
+              </Link>
+            ))}
+          </nav>
         </div>
 
         {echeances.length === 0 ? (
-          <p className="aide" style={{ marginTop: 16, fontStyle: 'italic' }}>
-            Aucun loyer calculé. Créez d’abord un{' '}
-            <Link href="/contrats">contrat</Link>, puis lancez la génération.
-          </p>
-        ) : (
-          <div className="tableau-cadre">
-            <table className="tableau">
-              <thead>
-                <tr>
-                  <th>Période</th>
-                  <th>Client</th>
-                  <th>Box</th>
-                  <th>Détail</th>
-                  <th>Montant</th>
-                  <th>État</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {echeances.map((e) => {
-                  const client = e.contrat?.client;
-                  const nom =
-                    client?.type === 'societe' ? (client?.raison_sociale ?? client?.nom) : client?.nom;
-                  const retard = e.statut === 'due' && e.periode_fin < aujourdhui;
-                  const prorata = e.jours_factures !== e.jours_periode;
-
-                  return (
-                    <tr key={e.id} className={e.statut === 'annulee' ? 'ligne-close' : undefined}>
-                      <td className="cellule-forte">
-                        {libellePeriode(e.periode_debut, e.periode_fin, e.jours_periode)}
-                      </td>
-                      <td>{nom ?? '—'}</td>
-                      <td>
-                        <span className="etiq etiq-douce" style={{ fontSize: 11 }}>
-                          {e.contrat?.box?.code ?? '—'}
-                        </span>
-                      </td>
-                      <td>
-                        {prorata ? (
-                          <>
-                            <span className="etiq etiq-ambre" style={{ fontSize: 10.5 }}>
-                              prorata
-                            </span>{' '}
-                            <span className="ligne-detail">
-                              {e.jours_factures} j sur {e.jours_periode}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="ligne-detail">mois entier</span>
-                        )}
-                        {e.note && (
-                          <span className="ligne-detail" style={{ display: 'block' }}>
-                            {e.note}
-                          </span>
-                        )}
-                      </td>
-                      <td className="cellule-forte">{euros(e.montant_cents)}</td>
-                      <td>
-                        {e.statut === 'payee' ? (
-                          <>
-                            <span className="etiq etiq-verte">Encaissé</span>
-                            <span className="ligne-detail" style={{ display: 'block' }}>
-                              {dateFr(e.paye_le)}
-                              {e.moyen_paiement && ` · ${e.moyen_paiement}`}
-                            </span>
-                          </>
-                        ) : e.statut === 'annulee' ? (
-                          <span className="etiq etiq-douce">Annulé</span>
-                        ) : retard ? (
-                          <>
-                            <span className="etiq etiq-corail">En retard</span>
-                            {e.relance_envoyee_le && (
-                              <span className="ligne-detail" style={{ display: 'block' }}>
-                                relancé le {dateFr(e.relance_envoyee_le)}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="etiq etiq-douce">À échoir</span>
-                        )}
-                      </td>
-                      <td>
-                        {e.statut === 'due' && (
-                          <span
-                            style={{
-                              display: 'flex',
-                              gap: 10,
-                              alignItems: 'center',
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <EncaisserEcheance echeanceId={e.id} />
-                            <AnnulerEcheance echeanceId={e.id} />
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="vide">
+            <i className="ph ph-receipt vide-icone" aria-hidden="true" />
+            <h3 className="vide-titre">Aucun loyer calculé</h3>
+            <p className="vide-texte">
+              Les loyers se calculent à partir des <Link href="/contrats">contrats</Link>. Une fois un contrat créé,
+              utilisez « Générer les loyers manquants ».
+            </p>
           </div>
+        ) : (
+          <ul className="liste">
+            {visibles.length === 0 ? (
+              <li className="liste-vide">
+                {vue === 'a_traiter' ? 'Rien à traiter : tous les loyers dus sont encaissés.' : 'Aucun loyer ici.'}
+              </li>
+            ) : (
+              visibles.map(({ e, etat }) => {
+                const pastille = PASTILLES[etat];
+                const prorata = e.jours_factures !== e.jours_periode;
+                const detail = [
+                  e.contrat?.box?.code ? `Box ${e.contrat.box.code}` : null,
+                  libellePeriode(e.periode_debut, e.periode_fin, e.jours_periode),
+                  prorata ? `prorata ${e.jours_factures} j sur ${e.jours_periode}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                const suite =
+                  etat === 'payee'
+                    ? `Encaissé le ${dateCourte(e.paye_le)}${e.moyen_paiement ? ` · ${e.moyen_paiement}` : ''}`
+                    : etat === 'retard' && e.relance_envoyee_le
+                      ? `Relancé le ${dateCourte(e.relance_envoyee_le)}`
+                      : etat === 'retard'
+                        ? `Échu le ${dateCourte(e.periode_fin)}`
+                        : null;
+                return (
+                  <li className="rangee" key={e.id}>
+                    <span>
+                      <span className="rangee-titre">{nomClient(e.contrat?.client ?? null)}</span>
+                      <span className="rangee-detail">{detail}</span>
+                      {suite || e.note ? (
+                        <span className="rangee-detail">{[suite, e.note].filter(Boolean).join(' · ')}</span>
+                      ) : null}
+                    </span>
+                    <span className="rangee-fin rangee-fin-pile">
+                      <span className="rangee-valeur">{euros(e.montant_cents)}</span>
+                      <span className={`pastille ${pastille.classe}`}>{pastille.libelle}</span>
+                    </span>
+                    {e.statut === 'due' ? (
+                      <div className="rangee-pied rangee-actions">
+                        <EncaisserEcheance echeanceId={e.id} />
+                        <AnnulerEcheance echeanceId={e.id} />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })
+            )}
+          </ul>
         )}
       </section>
     </Cadre>
-  );
-}
-
-function Chiffre({
-  valeur,
-  libelle,
-  icone,
-  alerte,
-}: {
-  valeur: string;
-  libelle: string;
-  icone: string;
-  alerte?: boolean;
-}) {
-  return (
-    <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 13,
-          background: alerte ? 'var(--corail-fond)' : 'var(--creme)',
-          color: alerte ? 'var(--corail-texte)' : 'var(--marine)',
-          display: 'grid',
-          placeItems: 'center',
-          fontSize: 19,
-        }}
-      >
-        <i className={`ph-duotone ${icone}`} aria-hidden="true" />
-      </span>
-      <span style={{ marginTop: 'auto' }}>
-        <span
-          className="stat-valeur"
-          style={{ display: 'block', color: alerte ? 'var(--corail-texte)' : undefined }}
-        >
-          {valeur}
-        </span>
-        <span className="stat-libelle" style={{ display: 'block' }}>
-          {libelle}
-        </span>
-      </span>
-    </div>
   );
 }

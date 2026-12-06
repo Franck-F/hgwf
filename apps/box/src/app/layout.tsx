@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 // Les icônes Phosphor viennent du paquet npm, pas d'un CDN : un outil
 // d'exploitation ne doit pas dépendre d'unpkg pour afficher sa navigation.
-import '@phosphor-icons/web/duotone';
+// Trait régulier partout, plein pour l'onglet sélectionné, comme sur iOS.
 import '@phosphor-icons/web/regular';
+import '@phosphor-icons/web/fill';
 import './global.css';
 
 export const metadata: Metadata = {
@@ -13,20 +14,19 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#063565',
+  // La barre du navigateur prend la couleur du fond, en clair comme en sombre.
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f2f2f7' },
+    { media: '(prefers-color-scheme: dark)', color: '#000000' },
+  ],
+  viewportFit: 'cover',
 };
 
+// Police système (SF Pro sur Apple, Segoe UI sur Windows) : rien à
+// télécharger, et le rendu est celui que l'appareil sait le mieux faire.
 export default function RacineLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
-          rel="stylesheet"
-        />
-      </head>
       <body>{children}</body>
     </html>
   );

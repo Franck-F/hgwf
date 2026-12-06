@@ -13,7 +13,9 @@
 import { revalidatePath } from 'next/cache';
 import { serveur } from '@/lib/supabase-serveur';
 import type { Resultat } from '@/app/parametrage/actions';
-import { versCentimes } from '@/lib/charte';
+import { dateMoyenne, versCentimes } from '@/lib/charte';
+import { aujourdhuiIso } from '@/lib/echeances';
+import { premierJourLibre, type ContratPourCalcul } from '@/lib/disponibilite';
 
 const texte = (v: FormDataEntryValue | null, max = 200) => String(v ?? '').trim().slice(0, max);
 
@@ -21,7 +23,10 @@ function rafraichir() {
   revalidatePath('/contrats');
   revalidatePath('/clients');
   revalidatePath('/');
+  revalidatePath('/box/[id]', 'page');
 }
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Référence lisible et unique : BOX-2026-0001. */
 async function genererReference(client: Awaited<ReturnType<typeof serveur>>): Promise<string> {
@@ -41,6 +46,7 @@ export async function creerContrat(_precedent: Resultat | null, form: FormData):
   const client_id = texte(form.get('client_id'), 40);
   const box_id = texte(form.get('box_id'), 40);
   const debut = texte(form.get('debut'), 10);
+  const finPrevue = texte(form.get('fin_prevue'), 10);
   const loyer = versCentimes(texte(form.get('loyer'), 20));
   const depotSaisi = texte(form.get('depot'), 20);
   const depot = depotSaisi ? versCentimes(depotSaisi) : 0;
@@ -48,7 +54,11 @@ export async function creerContrat(_precedent: Resultat | null, form: FormData):
 
   if (!client_id) return { ok: false, erreur: 'Choisir un client.' };
   if (!box_id) return { ok: false, erreur: 'Choisir un box.' };
-  if (!debut) return { ok: false, erreur: 'Indiquer la date d’entrée.' };
+  if (!DATE.test(debut)) return { ok: false, erreur: 'Indiquer la date d’entrée.' };
+  if (finPrevue && !DATE.test(finPrevue)) return { ok: false, erreur: 'Date de fin invalide.' };
+  if (finPrevue && finPrevue <= debut) {
+    return { ok: false, erreur: 'La fin prévue doit venir après la date d’entrée.' };
+  }
   if (loyer === null) {
     return { ok: false, erreur: 'Loyer invalide. Exemples acceptés : 79 ou 79,50.' };
   }
@@ -82,6 +92,7 @@ export async function creerContrat(_precedent: Resultat | null, form: FormData):
       client_id,
       box_id,
       debut,
+      fin_prevue: finPrevue || null,
       preavis_jours: preavis,
       loyer_mensuel_cents: loyer,
       depot_garantie_cents: depot,
@@ -96,15 +107,35 @@ export async function creerContrat(_precedent: Resultat | null, form: FormData):
     // locations qui se chevauchent sur le même box. C'est exactement ce qu'on
     // lui demande de faire, on le dit en français.
     if (error.code === '23P01') {
+      // On dit aussi quand il se libère : c'est la question suivante.
+      const { data: autres } = await sanity
+        .from('contrat')
+        .select('id, box_id, debut, fin_prevue, fin_effective')
+        .eq('box_id', box_id);
+      const contrats: ContratPourCalcul[] = (autres ?? []).map((c) => ({
+        id: c.id,
+        box_id: c.box_id,
+        debut: c.debut,
+        fin: c.fin_effective ?? c.fin_prevue ?? null,
+      }));
+      const libre = premierJourLibre(contrats, debut);
       return {
         ok: false,
-        erreur: `Le box ${box.code} est déjà loué sur cette période. Aucun contrat n’a été créé.`,
+        erreur: `Le box ${box.code} est déjà loué sur cette période${
+          libre ? ` : il est libre à partir du ${dateMoyenne(libre)}` : ''
+        }. Aucun contrat n’a été créé.`,
       };
     }
     return { ok: false, erreur: error.message };
   }
 
-  await sanity.from('box').update({ statut: 'occupe' }).eq('id', box_id);
+  // Le statut enregistré suit le jour présent ; un contrat qui commence plus
+  // tard ne bloque pas le box aujourd'hui (la disponibilité se calcule sur les
+  // dates, voir lib/disponibilite.ts).
+  const commenceDeja = debut <= aujourdhuiIso();
+  if (commenceDeja) {
+    await sanity.from('box').update({ statut: 'occupe' }).eq('id', box_id).in('statut', ['disponible', 'reserve']);
+  }
 
   await sanity.from('mouvement').insert({
     type: 'entree',
@@ -115,7 +146,12 @@ export async function creerContrat(_precedent: Resultat | null, form: FormData):
   });
 
   rafraichir();
-  return { ok: true, message: `Contrat ${reference} créé. Le box ${box.code} passe en occupé.` };
+  return {
+    ok: true,
+    message: commenceDeja
+      ? `Contrat ${reference} créé : le box ${box.code} est loué.`
+      : `Contrat ${reference} créé : le box ${box.code} est réservé à partir du ${dateMoyenne(debut)}.`,
+  };
 }
 
 export async function enregistrerSortie(
@@ -125,7 +161,7 @@ export async function enregistrerSortie(
   const contrat_id = texte(form.get('contrat_id'), 40);
   const fin = texte(form.get('fin_effective'), 10);
   if (!contrat_id) return { ok: false, erreur: 'Contrat introuvable.' };
-  if (!fin) return { ok: false, erreur: 'Indiquer la date de sortie.' };
+  if (!DATE.test(fin)) return { ok: false, erreur: 'Indiquer la date de sortie.' };
 
   const sanity = await serveur();
 
@@ -156,9 +192,13 @@ export async function enregistrerSortie(
     .eq('id', contrat.box_id)
     .maybeSingle();
 
-  // Le box redevient disponible — sauf s'il avait été mis en maintenance
-  // entre-temps, auquel cas on ne défait pas cette décision.
-  await sanity.from('box').update({ statut: 'disponible' }).eq('id', contrat.box_id).eq('statut', 'occupe');
+  // Le box redevient disponible si la sortie est passée — sauf s'il avait été
+  // mis en maintenance entre-temps, auquel cas on ne défait pas cette
+  // décision. Une sortie annoncée pour plus tard ne le libère pas ce matin.
+  const dejaSorti = fin <= aujourdhuiIso();
+  if (dejaSorti) {
+    await sanity.from('box').update({ statut: 'disponible' }).eq('id', contrat.box_id).eq('statut', 'occupe');
+  }
 
   await sanity.from('mouvement').insert({
     type: 'sortie',
@@ -171,6 +211,8 @@ export async function enregistrerSortie(
   rafraichir();
   return {
     ok: true,
-    message: `Sortie enregistrée. Le box ${box?.code ?? ''} redevient disponible.`,
+    message: dejaSorti
+      ? `Sortie enregistrée : le box ${box?.code ?? ''} est de nouveau libre.`
+      : `Sortie enregistrée : le box ${box?.code ?? ''} sera libre le ${dateMoyenne(fin)}.`,
   };
 }

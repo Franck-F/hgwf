@@ -55,34 +55,18 @@ export default function AssistantClients({ disponible }: { disponible: boolean }
   if (!disponible) return null;
 
   return (
-    <section className="carte" style={{ marginBottom: 22 }}>
-      <div className="entete-carte">
-        <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 13,
-              background: 'var(--creme)',
-              color: 'var(--marine)',
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 19,
-              flex: 'none',
-            }}
-          >
-            <i className="ph-duotone ph-sparkle" aria-hidden="true" />
-          </span>
-          <span>
-            <h2 className="section-titre">Saisir en texte libre</h2>
-            <p className="section-note">
-              Dictez un client, ou collez un extrait de tableur pour reprendre un fichier existant —
-              le texte grisé n’est qu’un exemple.{' '}
-              <strong>Rien n’est enregistré tant que vous n’avez pas validé.</strong>
-            </p>
-          </span>
+    <details className="depliant" open={brouillon ? true : undefined}>
+      <summary>
+        <span className="depliant-icone" aria-hidden="true">
+          <i className="ph-fill ph-sparkle" />
         </span>
-      </div>
+        <span>
+          Saisir en texte libre
+          <span className="depliant-note">Dictez un client ou collez un extrait de tableur. Rien n’est enregistré sans votre validation.</span>
+        </span>
+        <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
+      </summary>
+      <div className="depliant-corps">
 
       <form action={lancer} style={{ marginTop: 18 }}>
         <textarea
@@ -105,7 +89,7 @@ export default function AssistantClients({ disponible }: { disponible: boolean }
       </form>
 
       {brouillon && (
-        <div style={{ marginTop: 24, borderTop: '1px dashed var(--trait-clair)', paddingTop: 20 }}>
+        <div style={{ marginTop: 24, borderTop: '0.5px solid var(--separateur)', paddingTop: 20 }}>
           <p className="groupe-titre">
             {brouillon.length} fiche{brouillon.length > 1 ? 's' : ''} — corrigez avant de valider
           </p>
@@ -134,7 +118,7 @@ export default function AssistantClients({ disponible }: { disponible: boolean }
             <div
               key={i}
               style={{
-                borderTop: i === 0 ? 'none' : '1px dashed var(--trait-clair)',
+                borderTop: i === 0 ? 'none' : '0.5px solid var(--separateur)',
                 paddingTop: i === 0 ? 0 : 16,
                 marginBottom: 16,
               }}
@@ -220,7 +204,8 @@ export default function AssistantClients({ disponible }: { disponible: boolean }
           </form>
         </div>
       )}
-    </section>
+      </div>
+    </details>
   );
 
   function maj(i: number, champs: Partial<FicheProposee>) {

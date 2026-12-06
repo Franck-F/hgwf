@@ -9,10 +9,7 @@ export default function Connexion() {
     <Suspense
       fallback={
         <main className="connexion-scene">
-          <div className="connexion-panneau">
-            <section className="connexion-recit" />
-            <section className="connexion-formulaire" />
-          </div>
+          <section className="connexion-carte" aria-busy="true" />
         </main>
       }
     >

@@ -1,597 +1,453 @@
 /**
- * Tableau de bord de l'occupation.
+ * Disponibilité du parc.
  *
  * La question posée vingt fois par jour au téléphone — « il vous reste un
- * box ? » — doit se lire sans cliquer. Le reste de l'écran répond aux deux
- * suivantes : combien ça rapporte, et qu'est-ce qui cloche.
+ * box ? », « et pour le mois prochain ? » — doit se lire sans cliquer, pour
+ * aujourd'hui comme pour n'importe quelle date. Les états viennent des dates
+ * des contrats (lib/disponibilite.ts), pas d'un statut cliqué à la main.
  */
 import Link from 'next/link';
-import { serveur } from '@/lib/supabase-serveur';
 import Cadre from '@/composants/Cadre';
-import { euros } from '@/lib/charte';
+import Frise, { type GroupeFrise } from '@/composants/Frise';
+import Porte from '@/composants/Porte';
+import { chargerParc, contratParId, etatDuParc, type BoxDispo } from '@/lib/parc';
+import { JOURS_RESERVE, ajouterJours, ecartJours, type EtatBox } from '@/lib/disponibilite';
+import { ETATS, ORDRE_ETATS, estEtat } from '@/lib/etats';
+import { aujourdhuiIso } from '@/lib/echeances';
+import { dateCourte, dateLongue, delaiRelatif, euros, pluriel } from '@/lib/charte';
 
 export const dynamic = 'force-dynamic';
 
-type BoxLigne = {
-  id: string;
-  code: string;
-  etage: string | null;
-  statut: string;
-  categorie_id: string;
-  site: { nom: string } | null;
-  categorie_box: { nom: string } | null;
+type Filtres = { date?: string; taille?: string; etat?: string; vue?: string };
+
+const RACCOURCIS = [
+  { jours: 0, libelle: 'Aujourd’hui' },
+  { jours: 7, libelle: 'Dans 7 jours' },
+  { jours: 30, libelle: 'Dans 1 mois' },
+  { jours: 90, libelle: 'Dans 3 mois' },
+];
+
+/** Fenêtre de la frise : une semaine avant la date affichée, quinze après. */
+const FRISE_AVANT = 7;
+const FRISE_JOURS = 112;
+
+const DETAIL_ETAT: Record<EtatBox, string> = {
+  libre: 'à louer maintenant',
+  bientot: `sortie sous ${JOURS_RESERVE} jours`,
+  reserve: `arrivée sous ${JOURS_RESERVE} jours`,
+  occupe: 'loués',
+  hors_service: 'en maintenance',
 };
 
-type Teinte = { fond: string; texte: string; libelle: string };
+function lire(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v || undefined;
+}
 
-// Repli nommé : un statut inconnu en base ne doit pas casser l'affichage.
-const RETIRE: Teinte = { fond: 'var(--fond-doux)', texte: 'var(--ardoise-faible)', libelle: 'Retiré' };
+function lien(actuels: Filtres, changement: Partial<Filtres>): string {
+  const q = new URLSearchParams();
+  for (const [cle, valeur] of Object.entries({ ...actuels, ...changement })) {
+    if (valeur) q.set(cle, valeur);
+  }
+  const texte = q.toString();
+  return texte ? `/?${texte}` : '/';
+}
 
-const COULEURS: Record<string, Teinte> = {
-  disponible: { fond: 'var(--vert-fond)', texte: 'var(--vert)', libelle: 'Disponible' },
-  occupe: { fond: 'var(--marine)', texte: 'var(--blanc)', libelle: 'Occupé' },
-  // Dérivé du ciel de la charte : le ciel pur (#51a5dd) ne porte pas de
-  // texte lisible, il faut l'éclaircir pour le fond et le foncer pour l'encre.
-  reserve: { fond: '#e4f0f9', texte: '#1e5f8f', libelle: 'Réservé' },
-  maintenance: { fond: 'var(--corail-fond)', texte: 'var(--corail-texte)', libelle: 'Maintenance' },
-  retire: RETIRE,
-};
+function grouperParZone(box: BoxDispo[]): { titre: string; box: BoxDispo[] }[] {
+  const zones = new Map<string, BoxDispo[]>();
+  const tries = [...box].sort(
+    (a, b) =>
+      a.site_nom.localeCompare(b.site_nom, 'fr') ||
+      (a.etage ?? '').localeCompare(b.etage ?? '', 'fr', { numeric: true }) ||
+      a.code.localeCompare(b.code, 'fr', { numeric: true }),
+  );
+  const plusieursSites = new Set(box.map((b) => b.site_nom)).size > 1;
+  for (const b of tries) {
+    const titre = [plusieursSites ? b.site_nom : null, b.etage ?? (plusieursSites ? null : 'Sans étage')]
+      .filter(Boolean)
+      .join(' · ');
+    const liste = zones.get(titre) ?? [];
+    liste.push(b);
+    zones.set(titre, liste);
+  }
+  // Les zones suivent l'ordre des codes sur les portes (A avant C), pas
+  // l'alphabet de leur nom : « Rez-de-chaussée » passe avant « Étage 1 ».
+  return [...zones]
+    .map(([titre, liste]) => ({ titre, box: liste }))
+    .sort(
+      (a, b) =>
+        a.box[0]!.site_nom.localeCompare(b.box[0]!.site_nom, 'fr') ||
+        a.box[0]!.code.localeCompare(b.box[0]!.code, 'fr', { numeric: true }),
+    );
+}
 
-export default async function Occupation() {
-  const client = await serveur();
+export default async function Disponibilite({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const aujourdhui = aujourdhuiIso();
+  const dateLue = lire(sp.date);
+  const date = dateLue && /^\d{4}-\d{2}-\d{2}$/.test(dateLue) ? dateLue : aujourdhui;
+  const etatLu = lire(sp.etat);
+  const etatFiltre = estEtat(etatLu) ? etatLu : undefined;
+  const vue = lire(sp.vue) === 'calendrier' ? 'calendrier' : 'plan';
 
-  const [{ data: boxData }, { data: catData }, { data: tarifData }, { data: mvtData }] =
-    await Promise.all([
-      client
-        .from('box')
-        .select('id, code, etage, statut, categorie_id, site(nom), categorie_box(nom)')
-        .is('archive_le', null)
-        .order('code'),
-      client.from('categorie_box').select('id, nom').is('archive_le', null),
-      client
-        .from('tarif')
-        .select('categorie_id, montant_mensuel_cents, applicable_du, applicable_au')
-        .is('applicable_au', null)
-        .order('applicable_du', { ascending: false }),
-      client
-        .from('mouvement')
-        .select('id, survenu_le, type, detail')
-        .order('survenu_le', { ascending: false })
-        .limit(4),
-    ]);
+  const parc = await chargerParc();
+  const tailleLue = lire(sp.taille);
+  const tailleFiltre = parc.categories.some((c) => c.id === tailleLue) ? tailleLue : undefined;
 
-  const lesBox = (boxData ?? []) as unknown as BoxLigne[];
-  const lesCategories = (catData ?? []) as { id: string; nom: string }[];
-  const lesMouvements = (mvtData ?? []) as {
-    id: number;
-    survenu_le: string;
-    type: string;
-    detail: string;
-  }[];
+  const filtres: Filtres = {
+    date: date === aujourdhui ? undefined : date,
+    taille: tailleFiltre,
+    etat: etatFiltre,
+    vue: vue === 'plan' ? undefined : vue,
+  };
 
-  const tarifParCategorie = new Map<string, number>();
-  for (const t of (tarifData ?? []) as { categorie_id: string; montant_mensuel_cents: number }[]) {
-    if (!tarifParCategorie.has(t.categorie_id)) {
-      tarifParCategorie.set(t.categorie_id, t.montant_mensuel_cents);
-    }
+  if (parc.box.length === 0) {
+    return (
+      <Cadre actif="/">
+        <header className="entete-page">
+          <div>
+            <h1 className="titre-page">Disponibilité</h1>
+            <p className="sous-titre">{dateLongue(aujourdhui)}</p>
+          </div>
+        </header>
+        <ParcVide sites={parc.sites} tailles={parc.categories.length} tarifs={parc.tarifs} />
+      </Cadre>
+    );
   }
 
-  if (lesBox.length === 0) return <Vide />;
+  const tous = etatDuParc(parc, date);
+  const dansLaTaille = tailleFiltre ? tous.filter((b) => b.categorie_id === tailleFiltre) : tous;
+  const visibles = etatFiltre ? dansLaTaille.filter((b) => b.dispo.etat === etatFiltre) : dansLaTaille;
 
-  const comptes = lesBox.reduce<Record<string, number>>((acc, b) => {
-    acc[b.statut] = (acc[b.statut] ?? 0) + 1;
-    return acc;
-  }, {});
+  const compte = Object.fromEntries(ORDRE_ETATS.map((e) => [e, 0])) as Record<EtatBox, number>;
+  for (const b of dansLaTaille) compte[b.dispo.etat] += 1;
 
-  const libres = comptes.disponible ?? 0;
-  const occupes = comptes.occupe ?? 0;
-  const taux = Math.round((occupes / lesBox.length) * 100);
+  const louables = dansLaTaille.filter((b) => b.dispo.etat !== 'hors_service');
+  const occupes = louables.filter((b) => b.dispo.enCours);
+  const taux = louables.length ? Math.round((occupes.length / louables.length) * 100) : 0;
+  const loyers = occupes.reduce(
+    (s, b) => s + (contratParId(b.contrats, b.dispo.enCours?.id)?.loyer_mensuel_cents ?? 0),
+    0,
+  );
+  const aLouer = dansLaTaille
+    .filter((b) => b.dispo.etat === 'libre' || b.dispo.etat === 'reserve')
+    .reduce((s, b) => s + (b.tarif_cents ?? 0), 0);
 
-  // Deux chiffres différents, et il ne faut pas les confondre : ce que le parc
-  // rapporterait s'il était plein, et ce qu'il rapporte aujourd'hui.
-  let potentielCents = 0;
-  let encaisseCents = 0;
-  let sansTarif = 0;
-  for (const b of lesBox) {
-    const prix = tarifParCategorie.get(b.categorie_id);
-    if (prix === undefined) {
-      sansTarif += 1;
-      continue;
-    }
-    if (b.statut !== 'retire') potentielCents += prix;
-    if (b.statut === 'occupe') encaisseCents += prix;
-  }
+  const ecart = ecartJours(aujourdhui, date);
+  const sousTitre =
+    ecart === 0 ? `Aujourd’hui, ${dateLongue(date).toLowerCase()}` : `${dateLongue(date)} · ${delaiRelatif(ecart)}`;
 
-  // Répartition par gabarit, pour savoir quelle taille manque.
-  const parGabarit = lesCategories
-    .map((c) => {
-      const dedans = lesBox.filter((b) => b.categorie_id === c.id);
-      const pris = dedans.filter((b) => b.statut === 'occupe').length;
-      return {
-        nom: c.nom,
-        total: dedans.length,
-        pris,
-        part: dedans.length ? Math.round((pris / dedans.length) * 100) : 0,
-        prix: tarifParCategorie.get(c.id) ?? null,
-      };
-    })
-    .filter((g) => g.total > 0);
+  const sortiesProches = dansLaTaille
+    .filter((b) => b.dispo.etat === 'bientot' && b.dispo.libreLe)
+    .sort((a, b) => (a.dispo.libreLe! < b.dispo.libreLe! ? -1 : 1))
+    .slice(0, 8);
 
-  // Regroupement par local puis par étage : c'est ainsi qu'on marche dans
-  // l'entrepôt, donc c'est ainsi qu'on doit le lire.
-  const parLocal = new Map<string, Map<string, BoxLigne[]>>();
-  for (const b of lesBox) {
-    const local = b.site?.nom ?? 'Local inconnu';
-    const etage = b.etage?.trim() || 'Sans étage précisé';
-    if (!parLocal.has(local)) parLocal.set(local, new Map());
-    const etages = parLocal.get(local)!;
-    if (!etages.has(etage)) etages.set(etage, []);
-    etages.get(etage)!.push(b);
-  }
+  const limiteArrivees = ajouterJours(date, JOURS_RESERVE);
+  const arrivees = dansLaTaille
+    .flatMap((b) => b.contrats.filter((c) => c.debut > date && c.debut <= limiteArrivees).map((c) => ({ b, c })))
+    .sort((x, y) => (x.c.debut < y.c.debut ? -1 : 1))
+    .slice(0, 8);
 
-  const alertes: { ton: 'rose' | 'ambre'; titre: string; detail: string }[] = [];
-  if (sansTarif > 0) {
-    alertes.push({
-      ton: 'rose',
-      titre: `${sansTarif} box sans tarif`,
-      detail: 'Leur gabarit n’a aucun prix en cours : ils ne comptent pas dans le potentiel.',
-    });
-  }
-  if ((comptes.maintenance ?? 0) > 0) {
-    alertes.push({
-      ton: 'ambre',
-      titre: `${comptes.maintenance} box en maintenance`,
-      detail: 'Indisponibles à la location tant que le statut n’a pas changé.',
-    });
+  const zones = grouperParZone(visibles);
+  const debutFrise = ajouterJours(date, -FRISE_AVANT);
+  const groupesFrise: GroupeFrise[] = zones.map((z) => ({
+    titre: zones.length > 1 ? z.titre : undefined,
+    lignes: z.box.map((b) => ({
+      id: b.id,
+      libelle: b.code,
+      href: `/box/${b.id}`,
+      contrats: b.contrats,
+      horsService: b.dispo.etat === 'hors_service',
+    })),
+  }));
+
+  const libresParTaille = new Map<string, number>();
+  for (const b of tous) {
+    if (b.dispo.etat === 'libre') libresParTaille.set(b.categorie_id, (libresParTaille.get(b.categorie_id) ?? 0) + 1);
   }
 
   return (
     <Cadre actif="/">
-      {/* ── Rangée d'accueil ─────────────────────────────────────────── */}
-      <div className="grille-hero">
-        <div style={{ paddingTop: 6 }}>
-          <h1 className="hero-titre">
-            Bonjour 👋
-            <br />
-            {libres > 0 ? (
-              <>
-                Il reste <span style={{ color: 'var(--marine)' }}>{libres} box</span>
-                <br />
-                à louer aujourd’hui.
-              </>
-            ) : (
-              <>
-                Le parc est
-                <br />
-                complet aujourd’hui.
-              </>
-            )}
-          </h1>
-          <p className="hero-appui">
-            {lesBox.length} box déclarés, {occupes} occupé{occupes > 1 ? 's' : ''}. Le plan
-            ci-dessous montre chaque emplacement à sa place réelle dans l’entrepôt.
-          </p>
+      <header className="entete-page">
+        <div>
+          <h1 className="titre-page">Disponibilité</h1>
+          <p className="sous-titre">{sousTitre}</p>
         </div>
-
-        <Link href="/parametrage" className="tuile-ajout" title="Ajouter des box">
-          <span className="tuile-ajout-rond">
+        <div className="actions-page">
+          <Link className="bouton" href={`/contrats/nouveau${date === aujourdhui ? '' : `?debut=${date}`}`}>
             <i className="ph ph-plus" aria-hidden="true" />
-          </span>
-        </Link>
+            Louer un box
+          </Link>
+        </div>
+      </header>
 
-        <Stat valeur={`${taux} %`} libelle="Taux d’occupation" icone="ph-chart-pie-slice" />
-        <Stat
-          valeur={euros(encaisseCents)}
-          libelle="Loyer mensuel en cours"
-          icone="ph-currency-eur"
-        />
-        <Stat
-          valeur={euros(potentielCents)}
-          libelle="Potentiel si complet"
-          icone="ph-trend-up"
-          discret
-        />
+      <div className="barre-outils">
+        <nav className="segments" aria-label="Date affichée">
+          {RACCOURCIS.map((r) => {
+            const jour = ajouterJours(aujourdhui, r.jours);
+            return (
+              <Link
+                key={r.jours}
+                href={lien(filtres, { date: r.jours === 0 ? undefined : jour })}
+                aria-current={date === jour ? 'page' : undefined}
+              >
+                {r.libelle}
+              </Link>
+            );
+          })}
+        </nav>
+        <form className="barre-outils-groupe" action="/" method="get">
+          {filtres.taille ? <input type="hidden" name="taille" value={filtres.taille} /> : null}
+          {filtres.etat ? <input type="hidden" name="etat" value={filtres.etat} /> : null}
+          {filtres.vue ? <input type="hidden" name="vue" value={filtres.vue} /> : null}
+          <label className="etiquette-en-ligne" htmlFor="date-vue">
+            Autre date
+          </label>
+          <input id="date-vue" className="champ champ-compact" type="date" name="date" defaultValue={date} required />
+          <button className="bouton bouton-gris" type="submit">
+            Afficher
+          </button>
+        </form>
       </div>
 
-      {/* ── Rangée du milieu ─────────────────────────────────────────── */}
-      <div className="grille-3">
-        <section className="carte">
-          <div className="entete-carte">
-            <h2 className="section-titre">À surveiller</h2>
-          </div>
-
-          {alertes.length === 0 ? (
-            <div style={{ marginTop: 18, display: 'flex', gap: 12, alignItems: 'center' }}>
-              <span
-                className="beignet"
-                style={{ width: 40, height: 40, background: 'var(--vert-fond)', color: 'var(--vert)' }}
+      <section className="section" aria-label="Résumé">
+        <div className="chiffres">
+          {ORDRE_ETATS.filter((e) => e !== 'hors_service' || compte.hors_service > 0).map((e) => {
+            const choisi = etatFiltre === e;
+            return (
+              <Link
+                key={e}
+                className="chiffre"
+                href={lien(filtres, { etat: choisi ? undefined : e })}
+                aria-current={choisi ? 'true' : undefined}
+                title={choisi ? 'Afficher tous les box' : `N’afficher que : ${ETATS[e].pluriel.toLowerCase()}`}
               >
-                <i className="ph-duotone ph-check-circle" style={{ fontSize: 20 }} aria-hidden="true" />
-              </span>
-              <p className="section-note" style={{ margin: 0 }}>
-                Rien à signaler : chaque gabarit a un tarif en cours, aucun box n’est bloqué.
+                <span className="chiffre-tete">
+                  <span className="chiffre-point" style={{ background: ETATS[e].couleur }} aria-hidden="true" />
+                  {ETATS[e].pluriel}
+                </span>
+                <span className="chiffre-valeur">{compte[e]}</span>
+                <span className="chiffre-detail">
+                  {e === 'libre' && aLouer > 0 ? `${euros(aLouer)} / mois à louer` : DETAIL_ETAT[e]}
+                </span>
+              </Link>
+            );
+          })}
+          <div className="chiffre">
+            <span className="chiffre-tete">Occupation</span>
+            <span className="chiffre-valeur">{taux} %</span>
+            <span className="jauge" role="img" aria-label={`${taux} % des box louables sont occupés`}>
+              <span style={{ width: `${taux}%`, background: 'var(--teinte)' }} />
+            </span>
+            <span className="chiffre-detail">{euros(loyers)} de loyers / mois</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="titre-parc">
+        <div className="section-entete">
+          <h2 className="section-titre" id="titre-parc">
+            {etatFiltre ? `${ETATS[etatFiltre].pluriel}` : 'Le parc'}
+            <span className="section-compte">{pluriel(visibles.length, 'box', 'box')}</span>
+          </h2>
+          <nav className="segments" aria-label="Affichage">
+            <Link href={lien(filtres, { vue: undefined })} aria-current={vue === 'plan' ? 'page' : undefined}>
+              <i className="ph ph-squares-four" aria-hidden="true" /> Plan
+            </Link>
+            <Link href={lien(filtres, { vue: 'calendrier' })} aria-current={vue === 'calendrier' ? 'page' : undefined}>
+              <i className="ph ph-calendar-blank" aria-hidden="true" /> Calendrier
+            </Link>
+          </nav>
+        </div>
+
+        {parc.categories.length > 1 ? (
+          <nav className="segments segments-defilants" aria-label="Taille">
+            <Link href={lien(filtres, { taille: undefined })} aria-current={!tailleFiltre ? 'page' : undefined}>
+              Toutes les tailles
+            </Link>
+            {parc.categories.map((c) => (
+              <Link
+                key={c.id}
+                href={lien(filtres, { taille: c.id })}
+                aria-current={tailleFiltre === c.id ? 'page' : undefined}
+              >
+                {c.nom}
+                <span className="compte-seg">{libresParTaille.get(c.id) ?? 0} libre{(libresParTaille.get(c.id) ?? 0) > 1 ? 's' : ''}</span>
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+
+        {vue === 'plan' ? (
+          <ul className="legende" aria-label="Légende">
+            {ORDRE_ETATS.map((e) => (
+              <li key={e}>
+                <span className="legende-point" style={{ background: ETATS[e].couleur }} aria-hidden="true" />
+                {ETATS[e].libelle}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="legende" aria-label="Légende">
+            <li>
+              <span className="legende-point" style={{ background: 'var(--libre-fond)', boxShadow: 'inset 0 0 0 1px var(--libre)' }} aria-hidden="true" />
+              Libre
+            </li>
+            <li>
+              <span className="legende-point" style={{ background: 'var(--occupe)' }} aria-hidden="true" />
+              Loué
+            </li>
+            <li>
+              <span className="legende-point" style={{ background: 'var(--bientot)' }} aria-hidden="true" />
+              Sortie sous {JOURS_RESERVE} jours
+            </li>
+            <li>
+              <span className="legende-point" style={{ background: 'var(--reserve)' }} aria-hidden="true" />
+              Contrat à venir
+            </li>
+            <li>
+              <span className="legende-point" style={{ background: 'var(--erreur)', width: 3 }} aria-hidden="true" />
+              {date === aujourdhui ? 'Aujourd’hui' : dateCourte(date)}
+            </li>
+          </ul>
+        )}
+
+        <div className="espace-legende">
+          {visibles.length === 0 ? (
+            <div className="liste">
+              <p className="liste-vide">
+                Aucun box {etatFiltre ? `« ${ETATS[etatFiltre].libelle.toLowerCase()} »` : ''} pour ce filtre.{' '}
+                <Link href={lien(filtres, { etat: undefined, taille: undefined })}>Tout afficher</Link>
               </p>
             </div>
-          ) : (
-            <div style={{ marginTop: 16, display: 'grid', gap: 10 }}>
-              {alertes.map((a) => (
-                <div
-                  key={a.titre}
-                  style={{
-                    background: 'var(--blanc)',
-                    borderRadius: 16,
-                    boxShadow: 'var(--ombre-relief)',
-                    padding: '14px 16px',
-                    position: 'relative',
-                  }}
-                >
-                  <span
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 14,
-                      bottom: 14,
-                      width: 4,
-                      borderRadius: 4,
-                      background: a.ton === 'rose' ? 'var(--corail-texte)' : 'var(--or)',
-                    }}
-                  />
-                  <div className="ligne-titre">{a.titre}</div>
-                  <div className="ligne-detail">{a.detail}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Link
-            href="/contrats"
-            style={{
-              display: 'block',
-              marginTop: 16,
-              background: 'var(--fond-tres-doux)',
-              border: '1px solid var(--trait)',
-              borderRadius: 16,
-              padding: '14px 16px',
-              color: 'inherit',
-            }}
-          >
-            <div className="ligne-titre">Enregistrer une entrée ou une sortie</div>
-            <div className="ligne-detail">
-              Le statut d’un box suit désormais ses contrats : il passe en occupé à l’entrée, et
-              redevient disponible à la sortie.
-            </div>
-          </Link>
-        </section>
-
-        <section className="carte">
-          <div className="entete-carte">
-            <h2 className="section-titre">Par gabarit</h2>
-            <Link href="/parametrage" className="bouton-discret">
-              <i className="ph ph-pencil-simple" aria-hidden="true" /> Modifier
-            </Link>
-          </div>
-
-          <div style={{ marginTop: 6 }}>
-            {parGabarit.map((g) => (
-              <div key={g.nom} className="ligne" style={{ gridTemplateColumns: '1fr auto' }}>
-                <div>
-                  <div className="ligne-titre">{g.nom}</div>
-                  <div className="ligne-detail">
-                    {g.pris} occupé{g.pris > 1 ? 's' : ''} sur {g.total}
-                    {g.prix !== null && <> · {euros(g.prix)} par mois</>}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
-                    <span className="jauge">
-                      <span className="jauge-remplie" style={{ width: `${g.part}%` }} />
+          ) : vue === 'plan' ? (
+            zones.map((z) => {
+              const libres = z.box.filter((b) => b.dispo.etat === 'libre').length;
+              return (
+                <div className="zone" key={z.titre}>
+                  <h3 className="zone-titre">
+                    {z.titre}
+                    <span>
+                      · {libres} libre{libres > 1 ? 's' : ''} sur {z.box.length}
                     </span>
-                    <span style={{ fontSize: 12, fontWeight: 800 }}>{g.part}%</span>
-                  </div>
-                </div>
-                <span className={`etiq ${g.prix === null ? 'etiq-corail' : 'etiq-douce'}`}>
-                  {g.prix === null ? 'sans tarif' : `${g.total} box`}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="carte">
-          <div className="entete-carte">
-            <h2 className="section-titre">Derniers mouvements</h2>
-          </div>
-          <p className="section-note">
-            Journal non modifiable : entrées, sorties, incidents. C’est la base de toute enquête en
-            cas de litige.
-          </p>
-
-          {lesMouvements.length === 0 ? (
-            <p className="aide" style={{ marginTop: 14 }}>
-              Aucun mouvement enregistré pour l’instant.
-            </p>
-          ) : (
-            <div style={{ marginTop: 6 }}>
-              {lesMouvements.map((m) => (
-                <div
-                  key={m.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: '13px 0',
-                    borderBottom: '1px dashed var(--trait-clair)',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 12,
-                      background: 'var(--fond-doux)',
-                      color: 'var(--marine)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontSize: 17,
-                      flex: 'none',
-                    }}
-                  >
-                    <i className="ph-duotone ph-arrows-left-right" aria-hidden="true" />
-                  </span>
-                  <span style={{ flex: 1 }}>
-                    <span className="ligne-titre" style={{ display: 'block' }}>
-                      {m.detail}
-                    </span>
-                    <span className="ligne-detail" style={{ display: 'block' }}>
-                      {m.type} ·{' '}
-                      {new Date(m.survenu_le).toLocaleDateString('fr-FR', {
-                        day: '2-digit',
-                        month: 'short',
-                      })}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* ── Rangée du bas ────────────────────────────────────────────── */}
-      <div className="grille-bas">
-        <section className="carte">
-          <div className="entete-carte">
-            <h2 className="section-titre">Plan d’occupation</h2>
-            <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {Object.entries(COULEURS).map(([cle, c]) => {
-                const n = comptes[cle] ?? 0;
-                if (n === 0 && cle !== 'disponible' && cle !== 'occupe') return null;
-                return (
-                  <span key={cle} className="etiq etiq-douce" style={{ fontSize: 11 }}>
-                    <span
-                      style={{
-                        display: 'inline-block',
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        background: cle === 'occupe' ? 'var(--marine)' : c.texte,
-                        marginRight: 6,
-                      }}
-                    />
-                    {c.libelle} {n}
-                  </span>
-                );
-              })}
-            </span>
-          </div>
-
-          {[...parLocal.entries()].map(([local, etages]) => (
-            <div key={local} style={{ marginTop: 20 }}>
-              <h3 style={{ fontSize: 14.5, fontWeight: 800, margin: '0 0 14px' }}>{local}</h3>
-              {[...etages.entries()].map(([etage, box]) => (
-                <div key={etage} style={{ marginBottom: 18 }}>
-                  <p className="groupe-titre">
-                    {etage} · {box.length} box
-                  </p>
+                  </h3>
                   <div className="plan">
-                    {box.map((b) => {
-                      const c = COULEURS[b.statut] ?? RETIRE;
-                      return (
-                        <span
-                          key={b.id}
-                          className="jeton"
-                          title={`${b.code} · ${b.categorie_box?.nom ?? '?'} · ${c.libelle}`}
-                          style={{ background: c.fond, color: c.texte }}
-                        >
-                          {b.code}
-                        </span>
-                      );
-                    })}
+                    {z.box.map((b) => (
+                      <Porte key={b.id} box={b} date={date} aujourdhui={aujourdhui} />
+                    ))}
                   </div>
                 </div>
-              ))}
-            </div>
-          ))}
-        </section>
+              );
+            })
+          ) : (
+            <Frise groupes={groupesFrise} debut={debutFrise} jours={FRISE_JOURS} repere={date} aujourdhui={aujourdhui} />
+          )}
+        </div>
+      </section>
 
-        <section
-          className="carte carte-accent"
-          style={{ display: 'flex', flexDirection: 'column', textAlign: 'center' }}
-        >
-          <span
-            style={{
-              width: 54,
-              height: 54,
-              borderRadius: 18,
-              background: 'rgba(255,255,255,0.18)',
-              display: 'grid',
-              placeItems: 'center',
-              fontSize: 26,
-              margin: '6px auto 0',
-            }}
-          >
-            <i className="ph-duotone ph-sparkle" aria-hidden="true" />
-          </span>
-          <h2 className="section-titre" style={{ marginTop: 16 }}>
-            Décrire en une phrase
-          </h2>
-          <p className="section-note" style={{ marginTop: 8 }}>
-            Dictez votre entrepôt comme au téléphone, l’assistance en tire la structure. Vous relisez
-            avant que quoi que ce soit ne soit enregistré.
-          </p>
-          <Link
-            href="/parametrage"
-            className="bouton"
-            style={{ marginTop: 'auto', display: 'inline-block' }}
-          >
-            Ouvrir l’assistant
-          </Link>
-        </section>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22 }}>
-            <Beignet
-              part={taux}
-              surtitre="Occupation"
-              titre="Parc entier"
-              detail={`${occupes} box loués sur ${lesBox.length}`}
-            />
-            <Beignet
-              part={lesBox.length ? Math.round((libres / lesBox.length) * 100) : 0}
-              surtitre="Disponible"
-              titre="À louer"
-              detail={`${libres} box prêts à partir`}
-            />
+      <div className="colonnes section">
+        <section aria-labelledby="titre-sorties">
+          <div className="section-entete">
+            <h2 className="section-titre" id="titre-sorties">
+              Se libèrent bientôt
+            </h2>
           </div>
+          <ul className="liste">
+            {sortiesProches.length === 0 ? (
+              <li className="liste-vide">Aucune sortie prévue dans les {JOURS_RESERVE} jours.</li>
+            ) : (
+              sortiesProches.map((b) => {
+                const contrat = contratParId(b.contrats, b.dispo.enCours?.id);
+                return (
+                  <li key={b.id}>
+                    <Link className="rangee" href={`/box/${b.id}`}>
+                      <span>
+                        <span className="rangee-titre">
+                          {b.code} · {b.categorie_nom}
+                        </span>
+                        <span className="rangee-detail">{contrat?.client_nom ?? 'Client'} part le {dateCourte(b.dispo.libreLe)}</span>
+                      </span>
+                      <span className="rangee-fin">
+                        <span className="pastille etat-bientot">{delaiRelatif(ecartJours(date, b.dispo.libreLe!))}</span>
+                        <i className="ph ph-caret-right chevron" aria-hidden="true" />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </section>
 
-          <section className="carte">
-            <div className="entete-carte">
-              <h2 className="section-titre">Prochaine étape</h2>
-            </div>
-            <p className="section-note" style={{ marginTop: 10 }}>
-              Les loyers dus : échéances mensuelles, prorata d’entrée et de sortie, état des
-              impayés et relances. Les factures, elles, partiront de Henrri.
-            </p>
-            <div style={{ display: 'flex', gap: 12, marginTop: 18 }}>
-              <span className="etiq etiq-douce">Phase 2</span>
-              <span className="etiq etiq-verte">Contrats en place</span>
-            </div>
-          </section>
-        </div>
+        <section aria-labelledby="titre-arrivees">
+          <div className="section-entete">
+            <h2 className="section-titre" id="titre-arrivees">
+              Arrivées prévues
+            </h2>
+          </div>
+          <ul className="liste">
+            {arrivees.length === 0 ? (
+              <li className="liste-vide">Aucune arrivée prévue dans les {JOURS_RESERVE} jours.</li>
+            ) : (
+              arrivees.map(({ b, c }) => (
+                <li key={c.id}>
+                  <Link className="rangee" href={`/box/${b.id}`}>
+                    <span>
+                      <span className="rangee-titre">{c.client_nom}</span>
+                      <span className="rangee-detail">
+                        Box {b.code} · {b.categorie_nom} · le {dateCourte(c.debut)}
+                      </span>
+                    </span>
+                    <span className="rangee-fin">
+                      <span className="pastille etat-reserve">{delaiRelatif(ecartJours(date, c.debut))}</span>
+                      <i className="ph ph-caret-right chevron" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
       </div>
     </Cadre>
   );
 }
 
-/* ── Blocs ──────────────────────────────────────────────────────────────── */
-
-function Stat({
-  valeur,
-  libelle,
-  icone,
-  discret,
-}: {
-  valeur: string;
-  libelle: string;
-  icone: string;
-  discret?: boolean;
-}) {
+/** Premier lancement : rien à montrer, donc on montre le chemin. */
+function ParcVide({ sites, tailles, tarifs }: { sites: number; tailles: number; tarifs: number }) {
+  const etapes = [
+    { fait: sites > 0, texte: 'Déclarer le local (adresse de l’entrepôt)' },
+    { fait: tailles > 0, texte: 'Créer les tailles de box (2 m², 4 m²…)' },
+    { fait: tarifs > 0, texte: 'Fixer le loyer mensuel de chaque taille' },
+    { fait: false, texte: 'Ajouter les box, avec leur code et leur étage' },
+  ];
   return (
-    <div className="carte" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 13,
-          background: discret ? 'var(--fond-doux)' : 'var(--creme)',
-          color: 'var(--marine)',
-          display: 'grid',
-          placeItems: 'center',
-          fontSize: 19,
-        }}
-      >
-        <i className={`ph-duotone ${icone}`} aria-hidden="true" />
-      </span>
-      <span style={{ marginTop: 'auto' }}>
-        <span className="stat-valeur" style={{ display: 'block' }}>
-          {valeur}
-        </span>
-        <span className="stat-libelle" style={{ display: 'block' }}>
-          {libelle}
-        </span>
-      </span>
+    <div className="vide">
+      <i className="ph ph-warehouse vide-icone" aria-hidden="true" />
+      <h2 className="vide-titre">Votre parc est vide</h2>
+      <p className="vide-texte">
+        Décrivez l’entrepôt une fois : ensuite, cet écran dit à tout moment quels box sont libres, aujourd’hui ou
+        à n’importe quelle date.
+      </p>
+      <ol className="etapes">
+        {etapes.map((e, i) => (
+          <li key={e.texte} className={e.fait ? 'etape-faite' : undefined}>
+            <span className="etape-marque" aria-hidden="true">
+              {e.fait ? <i className="ph ph-check" /> : i + 1}
+            </span>
+            <span className="etape-texte">
+              {e.texte}
+              {e.fait ? <span className="masque"> (fait)</span> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <Link className="bouton bouton-grand" href="/parametrage">
+        Déclarer le parc
+      </Link>
     </div>
-  );
-}
-
-function Beignet({
-  part,
-  surtitre,
-  titre,
-  detail,
-}: {
-  part: number;
-  surtitre: string;
-  titre: string;
-  detail: string;
-}) {
-  return (
-    <div className="carte" style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-      <span
-        className="beignet"
-        style={{
-          background: `conic-gradient(var(--marine) 0 ${part}%, var(--fond-doux) ${part}% 100%)`,
-        }}
-      >
-        <span className="beignet-creux">{part}%</span>
-      </span>
-      <span>
-        <span className="surtitre" style={{ display: 'block' }}>
-          {surtitre}
-        </span>
-        <span style={{ fontSize: 14, fontWeight: 800, display: 'block', marginTop: 3 }}>
-          {titre}
-        </span>
-        <span
-          style={{
-            fontSize: 10.5,
-            color: 'var(--ardoise-faible)',
-            marginTop: 5,
-            lineHeight: 1.5,
-            display: 'block',
-          }}
-        >
-          {detail}
-        </span>
-      </span>
-    </div>
-  );
-}
-
-function Vide() {
-  return (
-    <Cadre actif="/">
-      <div className="grille-hero" style={{ gridTemplateColumns: 'minmax(320px, 1fr) 190px' }}>
-        <div style={{ paddingTop: 6 }}>
-          <h1 className="hero-titre">
-            Bonjour 👋
-            <br />
-            Votre parc n’est
-            <br />
-            pas encore déclaré.
-          </h1>
-          <p className="hero-appui">
-            Décrivez votre entrepôt en une phrase, ou remplissez les sections une à une. Rien n’est
-            écrit d’avance : tout se saisit depuis le paramétrage, et se corrige ensuite.
-          </p>
-          <Link href="/parametrage" className="bouton" style={{ display: 'inline-block', marginTop: 24 }}>
-            Commencer le paramétrage
-          </Link>
-        </div>
-        <Link href="/parametrage" className="tuile-ajout" title="Déclarer le parc">
-          <span className="tuile-ajout-rond">
-            <i className="ph ph-plus" aria-hidden="true" />
-          </span>
-        </Link>
-      </div>
-    </Cadre>
   );
 }

@@ -105,9 +105,44 @@ Next.js 16, rendu serveur, port 3002 en développement (`pnpm --filter box dev`)
 
 | Écran | Rôle |
 |---|---|
-| `/connexion` | lien de connexion par e-mail, sans mot de passe |
-| `/` | plan d'occupation : ce qui est libre, occupé, en maintenance |
-| `/parametrage` | l'équipe déclare elle-même locaux, gabarits, tarifs et box |
+| `/connexion` | e-mail et mot de passe, lien de connexion par e-mail en secours |
+| `/` | **Disponibilité** : plan des portes ou calendrier, pour aujourd'hui ou n'importe quelle date |
+| `/box/[id]` | fiche d'un box : état en une phrase, calendrier, contrats, journal, maintenance |
+| `/contrats` | contrats en cours, à venir, terminés ; sortie (date future possible) |
+| `/contrats/nouveau` | nouveau contrat en partant de la date : seuls les box libres sur la période sont proposés |
+| `/clients` | fiches clients, recherche, box loués |
+| `/echeances` | loyers : à traiter, encaissés, annulés ; génération et relances |
+| `/parametrage` | **Parc** : l'équipe déclare elle-même locaux, tailles, tarifs et box |
+
+L'interface suit les conventions des applications Apple : police système,
+couleurs sémantiques claires et sombres, barre latérale sur ordinateur, barre
+d'onglets en bas sur téléphone, cibles de 44 px, mouvements coupés si
+l'utilisateur le demande. Une couleur n'y porte jamais l'information seule :
+chaque état est aussi écrit, avec une icône.
+
+### Disponibilité
+
+L'état d'un box se **déduit des dates de ses contrats** (`src/lib/disponibilite.ts`,
+testé par `pnpm --filter box test`), pas du statut enregistré sur le box :
+
+- un contrat occupe l'intervalle `[début, fin)`, `fin` étant la sortie
+  effective si elle est saisie, sinon la fin prévue — la même règle que la
+  contrainte d'exclusion de la base ;
+- **libre**, **réservé** (un contrat commence sous 30 jours), **se libère
+  bientôt** (sortie sous 30 jours), **occupé**, **hors service** ;
+- le statut du box ne sert plus qu'à l'état physique : maintenance ou retrait.
+
+Conséquence voulue : un contrat signé pour le mois prochain ne bloque pas le
+box aujourd'hui, et une sortie annoncée (préavis reçu) se saisit tout de suite
+sans libérer le box avant le jour dit.
+
+### Mode démo (développement uniquement)
+
+`BOX_DEMO=1 pnpm --filter box dev` remplace Supabase par un parc fictif calculé
+autour de la date du jour (`src/lib/demo.ts`) : 24 box, clients « Client démo… »,
+contrats passés, en cours et à venir. Rien n'y est jamais écrit, la connexion
+est sautée. Le mode ne s'active que sous `next dev` : en production, la variable
+est ignorée.
 
 **Aucune valeur du parc n'est écrite dans le code.** Tout se saisit depuis le
 paramétrage et se corrige ensuite : le fichier `db/seed-parc.exemple.sql` ne
