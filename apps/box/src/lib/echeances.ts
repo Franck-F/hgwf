@@ -126,11 +126,27 @@ export function echeancesDuContrat({
   return sorties;
 }
 
-/** Date du jour en « AAAA-MM-JJ », dans le fuseau du serveur. */
-export function aujourdhuiIso(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+/** Le fuseau de l'entrepôt : c'est lui qui dit quel jour on est, pas le serveur. */
+export const FUSEAU = 'Europe/Paris';
+
+const formatJour = new Intl.DateTimeFormat('en-CA', {
+  timeZone: FUSEAU,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Date du jour en « AAAA-MM-JJ », à l'heure de Paris.
+ *
+ * Le serveur (Vercel) tourne en UTC : lire son horloge locale ferait commencer
+ * la journée à 1 h du matin en hiver, 2 h en été. Entre minuit et cette heure,
+ * un contrat signé « aujourd'hui » serait daté de la veille et un box libéré
+ * ce jour-là resterait affiché occupé.
+ */
+export function aujourdhuiIso(maintenant: Date = new Date()): string {
+  const parties = Object.fromEntries(formatJour.formatToParts(maintenant).map((p) => [p.type, p.value]));
+  return `${parties.year}-${parties.month}-${parties.day}`;
 }
 
 /** Dernier jour du mois d'une date ISO. */

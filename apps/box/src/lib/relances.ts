@@ -19,6 +19,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { envoiConfigure, envoyerEmail, gabaritHtml } from './email';
 import { aujourdhuiIso, libellePeriode } from './echeances';
+import { ajouterJours } from './disponibilite';
 
 /** Jours de grâce après la fin de période avant qu'une relance parte. */
 export const DELAI_DE_GRACE = 5;
@@ -45,10 +46,7 @@ type Ligne = {
 };
 
 function limiteIso(jours: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - jours);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return ajouterJours(aujourdhuiIso(), -jours);
 }
 
 export async function relancerImpayes(sanity: SupabaseClient): Promise<Bilan> {

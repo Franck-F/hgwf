@@ -30,7 +30,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Référence lisible et unique : BOX-2026-0001. */
 async function genererReference(client: Awaited<ReturnType<typeof serveur>>): Promise<string> {
-  const annee = new Date().getFullYear();
+  const annee = aujourdhuiIso().slice(0, 4);
   for (let essai = 0; essai < 8; essai += 1) {
     const reference = `BOX-${annee}-${String(1000 + Math.floor(Math.random() * 9000))}`;
     const { count } = await client

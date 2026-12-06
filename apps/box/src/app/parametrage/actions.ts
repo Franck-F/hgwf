@@ -12,6 +12,7 @@
 import { revalidatePath } from 'next/cache';
 import { serveur } from '@/lib/supabase-serveur';
 import { versCentimes } from '@/lib/charte';
+import { ajouterJours } from '@/lib/disponibilite';
 
 export type Resultat = { ok: true; message: string } | { ok: false; erreur: string };
 
@@ -76,15 +77,15 @@ export async function creerTarif(_precedent: Resultat | null, form: FormData): P
   if (montant === null) {
     return { ok: false, erreur: 'Montant invalide. Exemples acceptés : 89 ou 89,50.' };
   }
-  if (!applicable_du) return { ok: false, erreur: 'Indiquer la date d’entrée en vigueur.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(applicable_du)) {
+    return { ok: false, erreur: 'Indiquer la date d’entrée en vigueur.' };
+  }
 
   const client = await serveur();
 
   // Un tarif ne s'écrase pas : on ferme le précédent la veille du nouveau, et
   // on ajoute une ligne. Sans cela, un contrat ancien devient irrelisable.
-  const veille = new Date(applicable_du);
-  veille.setDate(veille.getDate() - 1);
-  const veilleIso = veille.toISOString().slice(0, 10);
+  const veilleIso = ajouterJours(applicable_du, -1);
 
   await client
     .from('tarif')

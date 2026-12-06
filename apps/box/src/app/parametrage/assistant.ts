@@ -15,6 +15,7 @@
 import { revalidatePath } from 'next/cache';
 import { serveur } from '@/lib/supabase-serveur';
 import { extraire, geminiConfigure } from '@/lib/gemini';
+import { aujourdhuiIso } from '@/lib/echeances';
 
 export type Gabarit = {
   nom: string;
@@ -263,7 +264,7 @@ export async function appliquerParc(
 
   // 2. Les gabarits, et leur tarif de départ.
   const idParNom = new Map<string, string>();
-  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const aujourdhui = aujourdhuiIso();
 
   for (const g of gabarits) {
     const { data: existant } = await client

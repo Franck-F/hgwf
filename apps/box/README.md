@@ -132,6 +132,10 @@ testé par `pnpm --filter box test`), pas du statut enregistré sur le box :
   bientôt** (sortie sous 30 jours), **occupé**, **hors service** ;
 - le statut du box ne sert plus qu'à l'état physique : maintenance ou retrait.
 
+« Aujourd'hui » se lit **à l'heure de Paris** (`aujourdhuiIso`, dans
+`src/lib/echeances.ts`), jamais sur l'horloge du serveur : Vercel tourne en
+UTC, et la journée y commencerait à 1 h du matin en hiver, 2 h en été.
+
 Conséquence voulue : un contrat signé pour le mois prochain ne bloque pas le
 box aujourd'hui, et une sortie annoncée (préavis reçu) se saisit tout de suite
 sans libérer le box avant le jour dit.

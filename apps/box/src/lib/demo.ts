@@ -15,6 +15,7 @@
  * passe pour un vrai client (voir le commit 9ae6f01).
  */
 import { ajouterJours } from './disponibilite';
+import { aujourdhuiIso } from './echeances';
 
 export const modeDemo = process.env.NODE_ENV === 'development' && process.env.BOX_DEMO === '1';
 
@@ -22,15 +23,9 @@ type Ligne = Record<string, unknown>;
 
 const REFUS = { message: 'Mode démo : rien n’est enregistré.', code: 'demo' };
 
-function aujourdhui(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 /** Parc fictif, daté par rapport au jour où on le regarde, pour rester parlant. */
 function jeuDeDonnees(): Record<string, Ligne[]> {
-  const j = (n: number) => ajouterJours(aujourdhui(), n);
+  const j = (n: number) => ajouterJours(aujourdhuiIso(), n);
 
   const site = { id: 'site-1', nom: 'Entrepôt démo', adresse: '0 rue de l’Exemple', code_postal: '00000', ville: 'Ville démo', horaires: 'Du lundi au samedi, 8 h – 19 h', archive_le: null };
   const gabarits = [
