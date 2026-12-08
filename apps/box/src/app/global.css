@@ -2744,6 +2744,24 @@ a.pastille:hover {
   margin-top: 16px;
 }
 
+/* Un bloc par local : ses box, puis son « Ajouter des box ». */
+.local-adresse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--texte-2);
+}
+
+.depliant-corps .ajout-box > .ajout-groupe:first-child {
+  margin-top: 0;
+}
+
+.depliant-corps .ajout-box > input[type='hidden']:first-child + .ajout-champs {
+  margin-top: 4px;
+}
+
 .changer-prix {
   display: flex;
   align-items: center;

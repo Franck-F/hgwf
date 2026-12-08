@@ -244,7 +244,7 @@ export async function appliquerParc(
         })
         .select('id')
         .single();
-      if (error) return { ok: false, erreur: `Local : ${error.message}` };
+      if (error) return { ok: false, erreur: `Entrepôt : ${error.message}` };
       siteId = data.id;
     }
   } else {
@@ -259,7 +259,7 @@ export async function appliquerParc(
   }
 
   if (!siteId) {
-    return { ok: false, erreur: 'Aucun local : précisez-le dans la description, ou créez-le d’abord.' };
+    return { ok: false, erreur: 'Aucun entrepôt : précisez-le dans la description, ou créez-le d’abord.' };
   }
 
   // 2. Les gabarits, et leur tarif de départ.

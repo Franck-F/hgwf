@@ -113,7 +113,7 @@ Next.js 16, rendu serveur, port 3002 en développement (`pnpm --filter box dev`)
 | `/clients` | liste des clients, recherche, box loués |
 | `/clients/[id]` | **fiche client** : coordonnées modifiables, box loués, paiements mois par mois |
 | `/echeances` | loyers : à traiter, encaissés, annulés ; génération et relances |
-| `/parametrage` | **Parc** : box par taille, prix, ajout de box en un seul formulaire |
+| `/parametrage` | **Parc** : un bloc par entrepôt avec ses box, leurs prix et leur ajout |
 
 L'interface suit les conventions des applications Apple : police système,
 couleurs sémantiques claires et sombres, barre latérale sur ordinateur, barre
@@ -153,18 +153,21 @@ est ignorée.
 paramétrage et se corrige ensuite : le fichier `db/seed-parc.exemple.sql` ne
 sert plus que de secours pour une reprise en masse.
 
-### Parc : un seul formulaire
+### Parc : entrepôt par entrepôt
 
-Local, taille, prix et box sont liés : on les saisit ensemble, dans
-« Ajouter des box ». Le local est demandé une seule fois, au premier ajout. On
-choisit une taille existante ou on en crée une avec son prix par mois ; le
-début du code et le premier numéro libre sont proposés, et l'aperçu
-(« Codes : B-09 → B-13 ») signale un code déjà pris avant l'envoi.
+Les box sont dans des entrepôts, et l'écran Parc suit cette logique : un bloc
+par entrepôt, avec ses box taille par taille, leur prix, et son propre
+« Ajouter des box ». La taille se choisit, ou se crée avec son prix par mois
+dans le même formulaire ; le début du code et le premier numéro libre sont
+proposés, et l'aperçu (« Codes : B-09 → B-13 ») signale un code déjà pris dans
+l'entrepôt avant l'envoi. « Ajouter un entrepôt » crée l'entrepôt et ses
+premières box d'un seul envoi. Tout est vérifié avant la première écriture :
+un refus ne laisse ni entrepôt ni taille créés à moitié.
 
 Le prix d'une taille se change sur sa ligne (« Changer le prix ») : un
 nouveau tarif part du jour même, l'ancien reste dans l'historique. Deux
 changements le même jour corrigent le tarif du jour au lieu d'en empiler un
-second.
+second. Une taille et son prix valent pour tous les entrepôts.
 
 ### Deux aides à la saisie
 

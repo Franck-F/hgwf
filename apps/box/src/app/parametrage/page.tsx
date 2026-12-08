@@ -1,16 +1,14 @@
 /**
- * Parc : l'équipe y déclare son entrepôt elle-même. Un seul formulaire,
- * « Ajouter des box », suffit : il crée au besoin le local et la taille avec
- * son prix. Au-dessus, ce qui existe déjà, taille par taille, avec son prix
- * modifiable sur la ligne.
+ * Parc : l'équipe y déclare ses entrepôts elle-même. Chaque entrepôt a ses
+ * box, la page aussi : un bloc par entrepôt, avec ses box taille par taille,
+ * leur prix modifiable sur la ligne, et son « Ajouter des box ». Un nouvel
+ * entrepôt se crée avec ses premières box, dans le même formulaire.
  */
 import { serveur } from '@/lib/supabase-serveur';
 import Cadre from '@/composants/Cadre';
-import FormulaireAction from '@/composants/FormulaireAction';
 import AssistantParc from '@/composants/AssistantParc';
 import AjoutBox from '@/composants/AjoutBox';
 import ChangerPrix from '@/composants/ChangerPrix';
-import { creerSite } from './actions';
 import { euros, pluriel } from '@/lib/charte';
 import { geminiConfigure } from '@/lib/gemini';
 
@@ -69,14 +67,25 @@ export default async function Parametrage() {
     if (!prix.has(t.categorie_id) && !t.applicable_au) prix.set(t.categorie_id, t.montant_mensuel_cents);
   }
 
-  const boxParTaille = new Map<string, BoxLigne[]>();
-  for (const b of lesBox) boxParTaille.set(b.categorie_id, [...(boxParTaille.get(b.categorie_id) ?? []), b]);
+  // Les box sont dans un entrepôt : la page se lit entrepôt par entrepôt,
+  // chacun avec ses tailles, leurs prix, et son propre « Ajouter des box ».
+  const locaux = lesSites.map((site) => {
+    const siens = lesBox.filter((b) => b.site_id === site.id);
+    const tailles = lesCategories.map((c) => ({
+      id: c.id,
+      nom: c.nom,
+      prixCents: prix.get(c.id) ?? null,
+      box: siens.filter((b) => b.categorie_id === c.id),
+    }));
+    return { site, nombre: siens.length, codes: siens.map((b) => b.code), tailles };
+  });
 
-  const tailles = lesCategories.map((c) => ({
+  // Pour un nouvel entrepôt : toutes les tailles, aucun code encore pris.
+  const taillesVierges = lesCategories.map((c) => ({
     id: c.id,
     nom: c.nom,
     prixCents: prix.get(c.id) ?? null,
-    codes: (boxParTaille.get(c.id) ?? []).map((b) => b.code),
+    codes: [] as string[],
   }));
 
   return (
@@ -84,104 +93,103 @@ export default async function Parametrage() {
       <header className="entete-page">
         <div>
           <h1 className="titre-page">Parc</h1>
-          {lesBox.length ? (
+          {lesSites.length ? (
             <p className="sous-titre">
-              {pluriel(lesBox.length, 'box', 'box')} · {pluriel(lesCategories.length, 'taille')}
+              {pluriel(lesBox.length, 'box', 'box')} · {pluriel(lesSites.length, 'entrepôt')}
             </p>
           ) : null}
         </div>
       </header>
 
-      {lesCategories.length > 0 ? (
-        <section className="section" aria-labelledby="titre-tailles">
-          <div className="section-entete">
-            <h2 className="section-titre" id="titre-tailles">
-              Vos box
+      {locaux.map(({ site, nombre, codes, tailles }) => (
+        <section className="section local-bloc" aria-labelledby={`local-${site.id}`} key={site.id}>
+          <div className="section-entete section-entete-pile">
+            <h2 className="section-titre" id={`local-${site.id}`}>
+              {site.nom}
             </h2>
+            <p className="local-adresse">
+              <i className="ph ph-map-pin" aria-hidden="true" />
+              {[site.adresse, site.ville].filter(Boolean).join(', ')}
+              {nombre ? ` · ${pluriel(nombre, 'box', 'box')}` : ''}
+            </p>
           </div>
-          <ul className="liste">
-            {tailles.map((t) => {
-              const siens = boxParTaille.get(t.id) ?? [];
-              const maintenance = siens.filter((b) => b.statut === 'maintenance').length;
-              return (
-                <li className="rangee rangee-avec-action" key={t.id}>
-                  <span>
-                    <span className="rangee-titre">{t.nom}</span>
-                    <span className="rangee-detail">
-                      {siens.length ? `${pluriel(siens.length, 'box', 'box')} · ${plages(t.codes)}` : 'Aucun box'}
-                      {maintenance ? ` · ${maintenance} en maintenance` : ''}
-                    </span>
-                  </span>
-                  <span className="rangee-fin rangee-fin-pile">
-                    {t.prixCents !== null ? (
-                      <span className="rangee-valeur">{euros(t.prixCents)} / mois</span>
-                    ) : (
-                      <span className="pastille etat-erreur">Sans prix</span>
-                    )}
-                    <ChangerPrix categorieId={t.id} nom={t.nom} prixCents={t.prixCents} />
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
 
-      <section className="section">
-        <AjoutBox sites={lesSites.map((s) => ({ id: s.id, nom: s.nom }))} tailles={tailles} codes={lesBox.map((b) => b.code)} />
-      </section>
+          {nombre ? (
+            <ul className="liste">
+              {tailles
+                .filter((t) => t.box.length)
+                .map((t) => {
+                  const maintenance = t.box.filter((b) => b.statut === 'maintenance').length;
+                  return (
+                    <li className="rangee rangee-avec-action" key={t.id}>
+                      <span>
+                        <span className="rangee-titre">{t.nom}</span>
+                        <span className="rangee-detail">
+                          {pluriel(t.box.length, 'box', 'box')} · {plages(t.box.map((b) => b.code))}
+                          {maintenance ? ` · ${maintenance} en maintenance` : ''}
+                        </span>
+                      </span>
+                      <span className="rangee-fin rangee-fin-pile">
+                        {t.prixCents !== null ? (
+                          <span className="rangee-valeur">{euros(t.prixCents)} / mois</span>
+                        ) : (
+                          <span className="pastille etat-erreur">Sans prix</span>
+                        )}
+                        <ChangerPrix categorieId={t.id} nom={t.nom} prixCents={t.prixCents} />
+                      </span>
+                    </li>
+                  );
+                })}
+            </ul>
+          ) : null}
 
-      {lesBox.length === 0 ? (
-        <section className="section">
-          <AssistantParc disponible={geminiConfigure()} />
-        </section>
-      ) : null}
-
-      {lesSites.length > 0 ? (
-        <section className="section" aria-labelledby="titre-local">
-          <div className="section-entete">
-            <h2 className="section-titre" id="titre-local">
-              {lesSites.length > 1 ? 'Locaux' : 'Local'}
-            </h2>
-          </div>
-          <ul className="liste">
-            {lesSites.map((s) => (
-              <li className="rangee" key={s.id}>
-                <span>
-                  <span className="rangee-titre">{s.nom}</span>
-                  <span className="rangee-detail">{[s.adresse, s.ville].filter(Boolean).join(', ')}</span>
-                </span>
-                <span className="rangee-fin">
-                  <span className="rangee-valeur">
-                    {pluriel(lesBox.filter((b) => b.site_id === s.id).length, 'box', 'box')}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <details className="depliant depliant-ajout">
+          <details className="depliant depliant-ajout" open={nombre === 0}>
             <summary>
               <span className="depliant-icone depliant-icone-douce" aria-hidden="true">
                 <i className="ph ph-plus" />
               </span>
-              <span>Ajouter un autre local</span>
+              <span>Ajouter des box</span>
               <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
             </summary>
             <div className="depliant-corps">
-              <FormulaireAction
-                action={creerSite}
-                bouton="Ajouter le local"
-                champs={[
-                  { nom: 'nom', libelle: 'Nom du local', obligatoire: true, colonnes: 2 },
-                  { nom: 'adresse', libelle: 'Adresse', type: 'adresse', obligatoire: true, colonnes: 2 },
-                  { nom: 'code_postal', libelle: 'Code postal' },
-                  { nom: 'ville', libelle: 'Ville' },
-                ]}
+              <AjoutBox
+                siteId={site.id}
+                tailles={tailles.map((t) => ({ id: t.id, nom: t.nom, prixCents: t.prixCents, codes: t.box.map((b) => b.code) }))}
+                codes={codes}
               />
             </div>
           </details>
         </section>
-      ) : null}
+      ))}
+
+      {lesSites.length === 0 ? (
+        <>
+          <section className="section">
+            <div className="carte">
+              <h2 className="carte-titre">Votre entrepôt et ses box</h2>
+              <AjoutBox siteId={null} tailles={taillesVierges} codes={[]} />
+            </div>
+          </section>
+          <section className="section">
+            <AssistantParc disponible={geminiConfigure()} />
+          </section>
+        </>
+      ) : (
+        <section className="section">
+          <details className="depliant depliant-ajout">
+            <summary>
+              <span className="depliant-icone depliant-icone-douce" aria-hidden="true">
+                <i className="ph ph-buildings" />
+              </span>
+              <span>Ajouter un entrepôt</span>
+              <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
+            </summary>
+            <div className="depliant-corps">
+              <AjoutBox siteId={null} tailles={taillesVierges} codes={[]} />
+            </div>
+          </details>
+        </section>
+      )}
     </Cadre>
   );
 }

@@ -127,7 +127,7 @@ export async function chargerParc(): Promise<Parc> {
       statut: b.statut,
       note: b.note,
       site_id: b.site_id,
-      site_nom: b.site?.nom ?? 'Local',
+      site_nom: b.site?.nom ?? 'Entrepôt',
       categorie_id: b.categorie_id,
       categorie_nom: b.categorie_box?.nom ?? 'Taille inconnue',
       surface_m2: b.categorie_box?.surface_m2 ?? null,

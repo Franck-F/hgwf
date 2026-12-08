@@ -2,8 +2,10 @@
 
 /**
  * Un seul formulaire pour déclarer son parc : « 10 box de 6 m² à 89 € par
- * mois ». La taille et son prix se saisissent ici même, et le local aussi tant
- * qu'il n'existe pas. Les codes sont proposés d'office, avec un aperçu.
+ * mois ». Il vit dans le bloc de son entrepôt (`siteId`) ; sans entrepôt, il
+ * crée l'entrepôt en même temps que ses box. La taille et son prix se
+ * saisissent ici même. Les codes sont proposés d'office, avec un aperçu : ils
+ * sont uniques par entrepôt, d'où les seuls codes de l'entrepôt en entrée.
  */
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
@@ -40,21 +42,22 @@ function prefixePropose(tous: string[], taille: TailleProposee | undefined): str
   return 'Z-';
 }
 
-function Ajouter() {
+function Ajouter({ libelle }: { libelle: string }) {
   const { pending } = useFormStatus();
   return (
     <button type="submit" className="bouton" disabled={pending}>
-      {pending ? 'Enregistrement…' : 'Ajouter les box'}
+      {pending ? 'Enregistrement…' : libelle}
     </button>
   );
 }
 
 export default function AjoutBox({
-  sites,
+  siteId,
   tailles,
   codes,
 }: {
-  sites: { id: string; nom: string }[];
+  /** L'entrepôt où ajouter les box ; `null` : l'entrepôt se crée avec elles. */
+  siteId: string | null;
   tailles: TailleProposee[];
   codes: string[];
 }) {
@@ -93,17 +96,15 @@ export default function AjoutBox({
   }, [prefixe, du, nombre, codes]);
 
   return (
-    <form ref={formulaire} action={envoyer} className="carte ajout-box">
-      <h2 className="carte-titre">Ajouter des box</h2>
-
-      {sites.length === 0 ? (
+    <form ref={formulaire} action={envoyer} className="ajout-box">
+      {siteId === null ? (
         <fieldset className="ajout-groupe">
-          <legend>Votre local</legend>
+          <legend>Entrepôt</legend>
           <input type="hidden" name="site_id" value="nouveau" />
           <div className="grille-fiche">
             <label className="champ-large">
               <span className="etiquette">
-                Nom du local<span className="obligatoire"> *</span>
+                Nom de l’entrepôt<span className="obligatoire"> *</span>
               </span>
               <input className="champ" name="site_nom" required placeholder="Entrepôt principal" />
             </label>
@@ -120,24 +121,11 @@ export default function AjoutBox({
             </label>
           </div>
         </fieldset>
-      ) : sites.length === 1 ? (
-        <input type="hidden" name="site_id" value={sites[0]!.id} />
-      ) : null}
+      ) : (
+        <input type="hidden" name="site_id" value={siteId} />
+      )}
 
       <div className="grille-fiche ajout-champs">
-        {sites.length > 1 ? (
-          <label className="champ-large">
-            <span className="etiquette">Local</span>
-            <select className="champ" name="site_id" required defaultValue={sites[0]!.id}>
-              {sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nom}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-
         {tailles.length ? (
           <label className="champ-large">
             <span className="etiquette">
@@ -230,7 +218,7 @@ export default function AjoutBox({
       ) : null}
 
       <div className="barre-actions">
-        <Ajouter />
+        <Ajouter libelle={siteId === null ? 'Créer l’entrepôt' : 'Ajouter les box'} />
         {resultat ? (
           <span role="status" className={`retour ${resultat.ok ? 'retour-ok' : 'retour-erreur'}`}>
             {resultat.ok ? `✓ ${resultat.message}` : resultat.erreur}

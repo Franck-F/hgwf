@@ -120,7 +120,7 @@ export default function AssistantParc({ disponible }: { disponible: boolean }) {
           {brouillon.local && (
             <>
               <p className="groupe-titre" style={{ marginTop: 18 }}>
-                Local
+                Entrepôt
               </p>
               <div className="grille">
                 <Champ

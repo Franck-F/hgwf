@@ -451,7 +451,7 @@ export default async function Disponibilite({
 /** Premier lancement : rien à montrer, donc on montre le chemin. */
 function ParcVide({ sites, tailles, tarifs }: { sites: number; tailles: number; tarifs: number }) {
   const etapes = [
-    { fait: sites > 0, texte: 'Déclarer le local (adresse de l’entrepôt)' },
+    { fait: sites > 0, texte: 'Déclarer l’entrepôt (adresse)' },
     { fait: tailles > 0, texte: 'Créer les tailles de box (2 m², 4 m²…)' },
     { fait: tarifs > 0, texte: 'Fixer le loyer mensuel de chaque taille' },
     { fait: false, texte: 'Ajouter les box, avec leur code et leur étage' },
