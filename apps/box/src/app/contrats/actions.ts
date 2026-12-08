@@ -24,6 +24,7 @@ function rafraichir() {
   revalidatePath('/clients');
   revalidatePath('/');
   revalidatePath('/box/[id]', 'page');
+  revalidatePath('/clients/[id]', 'page');
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

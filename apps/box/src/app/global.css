@@ -2705,3 +2705,507 @@ a.pastille:hover {
 .section + .depliant {
   margin-top: 28px;
 }
+
+/* ── Parc : un seul formulaire ──────────────────────────────────────────── */
+
+.ajout-groupe {
+  margin: 14px 0 0;
+  padding: 0 0 16px;
+  border: 0;
+  border-bottom: 0.5px solid var(--separateur);
+}
+
+.ajout-groupe legend {
+  padding: 0;
+  font-weight: 600;
+  color: var(--texte-2);
+  font-size: 0.875rem;
+}
+
+.ajout-champs {
+  margin-top: 16px;
+}
+
+.ajout-apercu {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--teinte-lien);
+  font-variant-numeric: tabular-nums;
+}
+
+.ajout-apercu-erreur {
+  color: var(--erreur);
+}
+
+.ajout-box .barre-actions {
+  margin-top: 16px;
+}
+
+.changer-prix {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.changer-prix .champ {
+  width: 110px;
+}
+
+/* ── Fiche client ───────────────────────────────────────────────────────── */
+
+/* Nom d'un client dans une liste : mène à sa fiche. */
+.lien-fiche {
+  color: inherit;
+}
+
+.lien-fiche:hover {
+  color: var(--teinte-lien);
+}
+
+.fiche-identite {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.avatar-grand {
+  width: 60px;
+  height: 60px;
+  font-size: 1.25rem;
+}
+
+.avatar-grand.avatar-societe {
+  border-radius: 14px;
+  font-size: 28px;
+}
+
+.fiche-sous {
+  margin-top: 4px;
+  color: var(--texte-2);
+}
+
+.fiche-etat-paiement {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fiche-colonnes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.fiche-cote {
+  margin-top: 36px;
+  position: sticky;
+  top: 20px;
+}
+
+.fiche-cote .carte + .carte {
+  margin-top: 16px;
+}
+
+.manquant {
+  color: var(--texte-2);
+}
+
+.fiche-vide {
+  margin-top: 10px;
+}
+
+/* Coordonnées : une icône, une valeur. */
+.coordonnees {
+  margin: 14px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.coordonnees > div {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.coordonnees dt {
+  color: var(--teinte);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.coordonnees dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.coordonnees .bloc {
+  display: block;
+}
+
+.coordonnees-note {
+  white-space: pre-line;
+  color: var(--texte-2);
+}
+
+.fiche-modifier .barre-actions {
+  margin-top: 16px;
+}
+
+.grille-fiche {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.grille-fiche .champ-large {
+  grid-column: 1 / -1;
+}
+
+.grille-fiche label {
+  display: block;
+}
+
+/* Box loués. */
+.fiche-contrats {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.fiche-contrats > li {
+  padding: 12px 0;
+  border-top: 0.5px solid var(--separateur);
+}
+
+.fiche-contrats > li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.fiche-contrat-tete {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fiche-contrat-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+
+.fiche-contrat-loyer {
+  margin-left: auto;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fiche-contrat-detail {
+  margin: 4px 0 6px;
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+/* Calendrier des paiements : une ligne par année, une case par mois. */
+.calendrier-paiements {
+  display: grid;
+  gap: 12px;
+}
+
+.cal-annee {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.cal-annee-libelle {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--texte-2);
+}
+
+.cal-mois {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cal-case {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  text-decoration: none;
+}
+
+a.cal-case:hover {
+  text-decoration: none;
+  filter: brightness(0.95);
+}
+
+.cal-case i {
+  font-size: 15px;
+}
+
+.cal-vide {
+  color: var(--texte-3);
+  border: 1px dashed var(--separateur);
+}
+
+.cal-courant {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--teinte);
+}
+
+/* Payé, mais après l'échéance : un point orange dans le coin. */
+.cal-tardif {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bientot);
+}
+
+.cal-legende {
+  margin-top: 4px;
+}
+
+.legende-case {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.legende-case .cal-tardif {
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+}
+
+/* États d'un mois. */
+.mois-grave {
+  background: var(--grave);
+  color: #ffffff;
+}
+
+.mois-retard {
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}
+
+.mois-proche {
+  background: var(--bientot-fond);
+  color: var(--bientot-texte);
+}
+
+.mois-a-payer {
+  background: var(--reserve-fond);
+  color: var(--reserve-texte);
+}
+
+.mois-prevu {
+  background: transparent;
+  color: var(--texte-2);
+  border: 1px dashed var(--texte-3);
+}
+
+.mois-paye {
+  background: var(--libre-fond);
+  color: var(--libre-texte);
+}
+
+.mois-annule {
+  background: var(--hors-fond);
+  color: var(--hors-texte);
+}
+
+.pastille.mois-prevu {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+/* Détail, mois par mois. */
+.mois-liste {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.mois-bloc {
+  background: var(--surface);
+  border-radius: var(--r-carte);
+  padding: 14px 18px;
+  border-left: 4px solid transparent;
+  scroll-margin-top: 20px;
+}
+
+.mois-bloc[data-etat='retard_grave'] {
+  border-left-color: var(--grave);
+}
+
+.mois-bloc[data-etat='retard'] {
+  border-left-color: var(--erreur);
+}
+
+.mois-bloc[data-etat='proche'] {
+  border-left-color: var(--bientot);
+}
+
+.mois-bloc[data-etat='prevu'] {
+  background: transparent;
+  border: 1px dashed var(--separateur-opaque);
+}
+
+.mois-bloc:target {
+  box-shadow: 0 0 0 2px var(--teinte);
+}
+
+.mois-tete {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.mois-titre {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mois-courant {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--teinte-lien);
+}
+
+.mois-total {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mois-loyers {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.mois-loyers > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 0.5px solid var(--separateur);
+}
+
+.mois-ligne {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mois-box {
+  font-weight: 600;
+}
+
+.mois-detail,
+.mois-tranches {
+  font-size: 0.875rem;
+  color: var(--texte-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mois-tranches::before {
+  content: 'Tranches : ';
+}
+
+.mois-montant {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mois-action {
+  grid-column: 1 / -1;
+}
+
+.mois-plus {
+  margin-top: 16px;
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .fiche-colonnes {
+    grid-template-columns: 1fr;
+  }
+
+  .fiche-cote {
+    position: static;
+    margin-top: 28px;
+  }
+}
+
+@media (max-width: 760px) {
+  .avatar-grand {
+    width: 48px;
+    height: 48px;
+    font-size: 1rem;
+  }
+
+  .cal-annee {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .cal-mois {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .cal-case {
+    min-height: 44px;
+  }
+
+  .grille-fiche {
+    grid-template-columns: 1fr;
+  }
+
+  .mois-bloc {
+    padding: 12px 14px;
+  }
+}

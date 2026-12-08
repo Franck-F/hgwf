@@ -1,26 +1,23 @@
 /**
- * Parc : c'est ici que l'équipe déclare son entrepôt elle-même — local,
- * tailles, tarifs, box. Aucune de ces valeurs n'est écrite dans le code.
- *
- * L'ordre des sections suit les dépendances : un box a besoin d'un local et
- * d'une taille, une taille a besoin d'exister avant d'avoir un tarif. Chaque
- * section montre d'abord ce qui existe ; l'ajout reste dans un dépliant,
- * ouvert d'office tant que la section est vide.
+ * Parc : l'équipe y déclare son entrepôt elle-même. Un seul formulaire,
+ * « Ajouter des box », suffit : il crée au besoin le local et la taille avec
+ * son prix. Au-dessus, ce qui existe déjà, taille par taille, avec son prix
+ * modifiable sur la ligne.
  */
-import Link from 'next/link';
 import { serveur } from '@/lib/supabase-serveur';
 import Cadre from '@/composants/Cadre';
 import FormulaireAction from '@/composants/FormulaireAction';
 import AssistantParc from '@/composants/AssistantParc';
-import { creerBox, creerCategorie, creerSite, creerTarif } from './actions';
-import { dateCourte, euros, pluriel } from '@/lib/charte';
-import { aujourdhuiIso } from '@/lib/echeances';
+import AjoutBox from '@/composants/AjoutBox';
+import ChangerPrix from '@/composants/ChangerPrix';
+import { creerSite } from './actions';
+import { euros, pluriel } from '@/lib/charte';
 import { geminiConfigure } from '@/lib/gemini';
 
 export const dynamic = 'force-dynamic';
 
 type Site = { id: string; nom: string; adresse: string; ville: string | null };
-type Categorie = { id: string; nom: string; surface_m2: number | null; volume_m3: number | null };
+type Categorie = { id: string; nom: string; surface_m2: number | null };
 type Tarif = {
   id: string;
   categorie_id: string;
@@ -30,6 +27,20 @@ type Tarif = {
 };
 type BoxLigne = { id: string; code: string; categorie_id: string; site_id: string; etage: string | null; statut: string };
 
+const trier = (codes: string[]) => [...codes].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
+
+/** « A-01 → A-12, B-01 → B-04 » : les codes d'une taille, par début de code. */
+function plages(codes: string[]): string {
+  const parPrefixe = new Map<string, string[]>();
+  for (const c of trier(codes)) {
+    const p = /^(.*?)\d+$/.exec(c)?.[1] ?? c;
+    parPrefixe.set(p, [...(parPrefixe.get(p) ?? []), c]);
+  }
+  return [...parPrefixe.values()]
+    .map((l) => (l.length > 1 ? `${l[0]} → ${l[l.length - 1]}` : l[0]))
+    .join(', ');
+}
+
 export default async function Parametrage() {
   const client = await serveur();
 
@@ -37,7 +48,7 @@ export default async function Parametrage() {
     client.from('site').select('id, nom, adresse, ville').is('archive_le', null).order('nom'),
     client
       .from('categorie_box')
-      .select('id, nom, surface_m2, volume_m3')
+      .select('id, nom, surface_m2')
       .is('archive_le', null)
       .order('surface_m2', { nullsFirst: false }),
     client
@@ -50,279 +61,127 @@ export default async function Parametrage() {
   const lesSites = (sites.data ?? []) as Site[];
   const lesCategories = (categories.data ?? []) as Categorie[];
   const lesTarifs = (tarifs.data ?? []) as Tarif[];
-  const lesBox = (box.data ?? []) as BoxLigne[];
+  const lesBox = ((box.data ?? []) as BoxLigne[]).filter((b) => b.statut !== 'retire');
 
-  const optionsSites = lesSites.map((s) => ({ valeur: s.id, libelle: s.nom }));
-  const optionsCategories = lesCategories.map((c) => ({ valeur: c.id, libelle: c.nom }));
-  const aujourdhui = aujourdhuiIso();
-
-  // Tarif courant par taille : le plus récent encore ouvert.
-  const tarifCourant = new Map<string, Tarif>();
+  // Prix courant par taille : le plus récent encore ouvert.
+  const prix = new Map<string, number>();
   for (const t of lesTarifs) {
-    if (!tarifCourant.has(t.categorie_id) && !t.applicable_au) tarifCourant.set(t.categorie_id, t);
-  }
-  const anciensTarifs = lesTarifs.filter((t) => t.applicable_au);
-
-  const compteParCategorie = new Map<string, number>();
-  for (const b of lesBox) {
-    compteParCategorie.set(b.categorie_id, (compteParCategorie.get(b.categorie_id) ?? 0) + 1);
+    if (!prix.has(t.categorie_id) && !t.applicable_au) prix.set(t.categorie_id, t.montant_mensuel_cents);
   }
 
-  // Box regroupés par local et étage, avec la plage de codes : « A-01 → A-10 ».
-  const zones = new Map<string, { site: string; etage: string | null; codes: string[]; maintenance: number }>();
-  for (const b of lesBox) {
-    if (b.statut === 'retire') continue;
-    const cle = `${b.site_id}|${b.etage ?? ''}`;
-    const zone = zones.get(cle) ?? {
-      site: lesSites.find((s) => s.id === b.site_id)?.nom ?? 'Local',
-      etage: b.etage,
-      codes: [],
-      maintenance: 0,
-    };
-    zone.codes.push(b.code);
-    if (b.statut === 'maintenance') zone.maintenance += 1;
-    zones.set(cle, zone);
-  }
-  const lesZones = [...zones.values()].map((z) => ({
-    ...z,
-    codes: z.codes.sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })),
+  const boxParTaille = new Map<string, BoxLigne[]>();
+  for (const b of lesBox) boxParTaille.set(b.categorie_id, [...(boxParTaille.get(b.categorie_id) ?? []), b]);
+
+  const tailles = lesCategories.map((c) => ({
+    id: c.id,
+    nom: c.nom,
+    prixCents: prix.get(c.id) ?? null,
+    codes: (boxParTaille.get(c.id) ?? []).map((b) => b.code),
   }));
-
-  const sansTarif = lesCategories.filter((c) => !tarifCourant.has(c.id));
 
   return (
     <Cadre actif="/parametrage">
       <header className="entete-page">
         <div>
           <h1 className="titre-page">Parc</h1>
+          {lesBox.length ? (
+            <p className="sous-titre">
+              {pluriel(lesBox.length, 'box', 'box')} · {pluriel(lesCategories.length, 'taille')}
+            </p>
+          ) : null}
         </div>
       </header>
 
-      <AssistantParc disponible={geminiConfigure()} />
+      {lesCategories.length > 0 ? (
+        <section className="section" aria-labelledby="titre-tailles">
+          <div className="section-entete">
+            <h2 className="section-titre" id="titre-tailles">
+              Vos box
+            </h2>
+          </div>
+          <ul className="liste">
+            {tailles.map((t) => {
+              const siens = boxParTaille.get(t.id) ?? [];
+              const maintenance = siens.filter((b) => b.statut === 'maintenance').length;
+              return (
+                <li className="rangee rangee-avec-action" key={t.id}>
+                  <span>
+                    <span className="rangee-titre">{t.nom}</span>
+                    <span className="rangee-detail">
+                      {siens.length ? `${pluriel(siens.length, 'box', 'box')} · ${plages(t.codes)}` : 'Aucun box'}
+                      {maintenance ? ` · ${maintenance} en maintenance` : ''}
+                    </span>
+                  </span>
+                  <span className="rangee-fin rangee-fin-pile">
+                    {t.prixCents !== null ? (
+                      <span className="rangee-valeur">{euros(t.prixCents)} / mois</span>
+                    ) : (
+                      <span className="pastille etat-erreur">Sans prix</span>
+                    )}
+                    <ChangerPrix categorieId={t.id} nom={t.nom} prixCents={t.prixCents} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
-      <Section numero={1} titre="Locaux">
-        <ul className="liste">
-          {lesSites.length === 0 ? (
-            <li className="liste-vide">Aucun local déclaré.</li>
-          ) : (
-            lesSites.map((s) => (
+      <section className="section">
+        <AjoutBox sites={lesSites.map((s) => ({ id: s.id, nom: s.nom }))} tailles={tailles} codes={lesBox.map((b) => b.code)} />
+      </section>
+
+      {lesBox.length === 0 ? (
+        <section className="section">
+          <AssistantParc disponible={geminiConfigure()} />
+        </section>
+      ) : null}
+
+      {lesSites.length > 0 ? (
+        <section className="section" aria-labelledby="titre-local">
+          <div className="section-entete">
+            <h2 className="section-titre" id="titre-local">
+              {lesSites.length > 1 ? 'Locaux' : 'Local'}
+            </h2>
+          </div>
+          <ul className="liste">
+            {lesSites.map((s) => (
               <li className="rangee" key={s.id}>
                 <span>
                   <span className="rangee-titre">{s.nom}</span>
                   <span className="rangee-detail">{[s.adresse, s.ville].filter(Boolean).join(', ')}</span>
                 </span>
+                <span className="rangee-fin">
+                  <span className="rangee-valeur">
+                    {pluriel(lesBox.filter((b) => b.site_id === s.id).length, 'box', 'box')}
+                  </span>
+                </span>
               </li>
-            ))
-          )}
-        </ul>
-        <Ajout titre="Ajouter un local" ouvert={lesSites.length === 0}>
-          <FormulaireAction
-            action={creerSite}
-            bouton="Ajouter le local"
-            champs={[
-              { nom: 'nom', libelle: 'Nom du local', obligatoire: true, colonnes: 2 },
-              {
-                nom: 'adresse',
-                libelle: 'Adresse',
-                type: 'adresse',
-                obligatoire: true,
-                colonnes: 2,
-              },
-              { nom: 'code_postal', libelle: 'Code postal' },
-              { nom: 'ville', libelle: 'Ville' },
-              { nom: 'horaires', libelle: 'Horaires d’accès', aide: 'Ex. : lundi au vendredi, 9h-18h', colonnes: 2 },
-            ]}
-          />
-        </Ajout>
-      </Section>
-
-      <Section numero={2} titre="Tailles et tarifs">
-        <ul className="liste">
-          {lesCategories.length === 0 ? (
-            <li className="liste-vide">Aucune taille déclarée.</li>
-          ) : (
-            lesCategories.map((c) => {
-              const t = tarifCourant.get(c.id);
-              const mesures = [c.surface_m2 ? `${c.surface_m2} m²` : null, c.volume_m3 ? `${c.volume_m3} m³` : null]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <li className="rangee" key={c.id}>
-                  <span>
-                    <span className="rangee-titre">{c.nom}</span>
-                    <span className="rangee-detail">
-                      {[mesures || null, pluriel(compteParCategorie.get(c.id) ?? 0, 'box', 'box')]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </span>
-                  <span className="rangee-fin rangee-fin-pile">
-                    {t ? (
-                      <>
-                        <span className="rangee-valeur">{euros(t.montant_mensuel_cents)} / mois</span>
-                        <span className="rangee-detail">depuis le {dateCourte(t.applicable_du)}</span>
-                      </>
-                    ) : (
-                      <span className="pastille etat-erreur">Sans tarif</span>
-                    )}
-                  </span>
-                </li>
-              );
-            })
-          )}
-        </ul>
-        {sansTarif.length > 0 ? (
-          <p className="aide">
-            Sans tarif : {sansTarif.map((c) => c.nom).join(', ')}.
-          </p>
-        ) : null}
-
-        <Ajout titre="Ajouter une taille" ouvert={lesCategories.length === 0}>
-          <FormulaireAction
-            action={creerCategorie}
-            bouton="Ajouter la taille"
-            champs={[
-              { nom: 'nom', libelle: 'Nom', obligatoire: true, aide: 'Ex. : 6 m²' },
-              { nom: 'surface_m2', libelle: 'Surface (m²)', type: 'number', pas: '0.01' },
-              { nom: 'volume_m3', libelle: 'Volume (m³)', type: 'number', pas: '0.01' },
-              { nom: 'description', libelle: 'À quoi ça correspond', aide: 'Ex. : deux pièces', colonnes: 2 },
-            ]}
-          />
-        </Ajout>
-
-        {lesCategories.length > 0 ? (
-          <Ajout
-            titre="Changer un tarif"
-            ouvert={sansTarif.length > 0}
-          >
-            <FormulaireAction
-              action={creerTarif}
-              bouton="Enregistrer le tarif"
-              champs={[
-                { nom: 'categorie_id', libelle: 'Taille', type: 'select', obligatoire: true, options: optionsCategories },
-                { nom: 'montant', libelle: 'Loyer mensuel (€)', obligatoire: true, aide: 'Ex. : 89 ou 89,50' },
-                { nom: 'applicable_du', libelle: 'À partir du', type: 'date', obligatoire: true, defaut: aujourdhui },
-              ]}
-            />
-            {anciensTarifs.length > 0 ? (
-              <>
-                <p className="parcours-sous-titre">Historique</p>
-                <ul className="liste liste-encastree">
-                  {anciensTarifs.map((t) => (
-                    <li className="rangee" key={t.id}>
-                      <span>
-                        <span className="rangee-titre">
-                          {lesCategories.find((c) => c.id === t.categorie_id)?.nom ?? '—'}
-                        </span>
-                        <span className="rangee-detail">
-                          du {dateCourte(t.applicable_du)} au {dateCourte(t.applicable_au)}
-                        </span>
-                      </span>
-                      <span className="rangee-valeur">{euros(t.montant_mensuel_cents)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
-          </Ajout>
-        ) : null}
-      </Section>
-
-      <Section numero={3} titre="Box">
-        <ul className="liste">
-          {lesZones.length === 0 ? (
-            <li className="liste-vide">Aucun box déclaré.</li>
-          ) : (
-            lesZones.map((z) => (
-              <li key={`${z.site}-${z.etage}`}>
-                <Link className="rangee" href="/">
-                  <span>
-                    <span className="rangee-titre">{[z.site, z.etage].filter(Boolean).join(' · ')}</span>
-                    <span className="rangee-detail">
-                      {z.codes.length > 1 ? `${z.codes[0]} → ${z.codes[z.codes.length - 1]}` : z.codes[0]}
-                      {z.maintenance ? ` · ${z.maintenance} en maintenance` : ''}
-                    </span>
-                  </span>
-                  <span className="rangee-fin">
-                    <span className="rangee-valeur">{pluriel(z.codes.length, 'box', 'box')}</span>
-                    <i className="ph ph-caret-right chevron" aria-hidden="true" />
-                  </span>
-                </Link>
-              </li>
-            ))
-          )}
-        </ul>
-
-        {lesSites.length === 0 || lesCategories.length === 0 ? (
-          <p className="aide">Déclarez d’abord un local et une taille.</p>
-        ) : (
-          <Ajout
-            titre="Ajouter une série de box"
-            ouvert={lesBox.length === 0}
-          >
-            <FormulaireAction
-              action={creerBox}
-              bouton="Créer la série"
-              champs={[
-                { nom: 'site_id', libelle: 'Local', type: 'select', obligatoire: true, options: optionsSites },
-                { nom: 'categorie_id', libelle: 'Taille', type: 'select', obligatoire: true, options: optionsCategories },
-                { nom: 'prefixe', libelle: 'Préfixe du code', obligatoire: true, aide: 'Ex. : A-' },
-                { nom: 'du', libelle: 'Du numéro', type: 'number', obligatoire: true, defaut: '1' },
-                { nom: 'au', libelle: 'Au numéro', type: 'number', obligatoire: true, defaut: '12' },
-                { nom: 'etage', libelle: 'Étage ou zone', aide: 'Ex. : rez-de-chaussée' },
-              ]}
-            />
-          </Ajout>
-        )}
-      </Section>
+            ))}
+          </ul>
+          <details className="depliant depliant-ajout">
+            <summary>
+              <span className="depliant-icone depliant-icone-douce" aria-hidden="true">
+                <i className="ph ph-plus" />
+              </span>
+              <span>Ajouter un autre local</span>
+              <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
+            </summary>
+            <div className="depliant-corps">
+              <FormulaireAction
+                action={creerSite}
+                bouton="Ajouter le local"
+                champs={[
+                  { nom: 'nom', libelle: 'Nom du local', obligatoire: true, colonnes: 2 },
+                  { nom: 'adresse', libelle: 'Adresse', type: 'adresse', obligatoire: true, colonnes: 2 },
+                  { nom: 'code_postal', libelle: 'Code postal' },
+                  { nom: 'ville', libelle: 'Ville' },
+                ]}
+              />
+            </div>
+          </details>
+        </section>
+      ) : null}
     </Cadre>
-  );
-}
-
-/* ── Petits blocs de présentation ───────────────────────────────────────── */
-
-function Section({
-  numero,
-  titre,
-  children,
-}: {
-  numero: number;
-  titre: string;
-  children: React.ReactNode;
-}) {
-  const id = `section-${numero}`;
-  return (
-    <section className="section" aria-labelledby={id}>
-      <div className="section-entete section-entete-pile">
-        <h2 className="parcours-titre" id={id}>
-          <span className="parcours-numero">{numero}</span>
-          {titre}
-        </h2>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Ajout({
-  titre,
-  ouvert,
-  children,
-}: {
-  titre: string;
-  ouvert: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <details className="depliant depliant-ajout" open={ouvert || undefined}>
-      <summary>
-        <span className="depliant-icone depliant-icone-douce" aria-hidden="true">
-          <i className="ph ph-plus" />
-        </span>
-        <span>{titre}</span>
-        <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
-      </summary>
-      <div className="depliant-corps">{children}</div>
-    </details>
   );
 }

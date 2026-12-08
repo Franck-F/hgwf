@@ -20,6 +20,7 @@ function rafraichir() {
   revalidatePath('/echeances');
   revalidatePath('/contrats');
   revalidatePath('/clients');
+  revalidatePath('/clients/[id]', 'page');
   revalidatePath('/');
 }
 

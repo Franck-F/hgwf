@@ -20,13 +20,16 @@ export default function ChampAdresse({
   libelle,
   obligatoire,
   aide,
+  defaut = '',
 }: {
   nom: string;
   libelle: string;
   obligatoire?: boolean;
   aide?: string;
+  /** Adresse déjà connue (modification d'une fiche) : aucune suggestion tant qu'on n'y touche pas. */
+  defaut?: string;
 }) {
-  const [valeur, setValeur] = useState('');
+  const [valeur, setValeur] = useState(defaut);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [ouvert, setOuvert] = useState(false);
   const conteneur = useRef<HTMLDivElement>(null);
@@ -35,7 +38,7 @@ export default function ChampAdresse({
   // cela, taper une adresse déclenche une requête par frappe.
   useEffect(() => {
     const q = valeur.trim();
-    if (q.length < 4) {
+    if (q.length < 4 || valeur === defaut) {
       setSuggestions([]);
       return;
     }
@@ -72,7 +75,7 @@ export default function ChampAdresse({
       clearTimeout(minuteur);
       stop.abort();
     };
-  }, [valeur]);
+  }, [valeur, defaut]);
 
   // Un clic ailleurs referme la liste.
   useEffect(() => {

@@ -134,7 +134,11 @@ export default async function Contrats({
                   data-paiement={montrerPaiement ? paiement.etat : undefined}
                 >
                   <span>
-                    <span className="rangee-titre">{c.client_nom}</span>
+                    <span className="rangee-titre">
+                      <Link className="lien-fiche" href={`/clients/${c.client_id}`}>
+                        {c.client_nom}
+                      </Link>
+                    </span>
                     <span className="rangee-detail">
                       <Link href={`/box/${c.box_id}`}>Box {box?.code ?? '?'}</Link>
                       {box ? ` · ${box.categorie_nom}` : ''} · {periode(c, s)}
@@ -147,7 +151,7 @@ export default async function Contrats({
                       <span className="rangee-paiement">
                         <PastillePaiement etat={paiement.etat} mini />
                         {phrasePaiement(paiement) ? <span>{phrasePaiement(paiement)}</span> : null}
-                        <Link href={`/echeances?voir=tous&client=${c.client_id}`}>Loyers</Link>
+                        <Link href={`/clients/${c.client_id}#titre-paiements`}>Historique</Link>
                       </span>
                     ) : null}
                   </span>

@@ -9,13 +9,17 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Parc } from './parc';
 import { situationContrat } from './etats';
-import { aujourdhuiIso } from './echeances';
+import { aujourdhuiIso, echeancesDuContrat, finDuMois, versIso, versJalon } from './echeances';
 import { nomClient } from './parc';
 import {
   JOURS_ALERTE,
+  MOIS_A_VENIR,
   alertes,
+  moisParMois,
   suiviPaiement,
   type Alerte,
+  type LoyerDuMois,
+  type Mois,
   type LoyerPourSuivi,
   type SuiviPaiement,
 } from './paiement';
@@ -148,4 +152,129 @@ export async function chargerAlertes(sanity: SupabaseClient): Promise<Alerte[]> 
       .map((l) => ({ ...l, client_id: l.contrat!.client_id, client_nom: nomClient(l.contrat!.client) })),
     aujourdhui,
   );
+}
+
+export type ClientFiche = {
+  id: string;
+  type: string;
+  nom: string;
+  raison_sociale: string | null;
+  siret: string | null;
+  email: string | null;
+  telephone: string | null;
+  adresse: string | null;
+  code_postal: string | null;
+  ville: string | null;
+  note: string | null;
+  cree_le: string;
+  archive_le: string | null;
+};
+
+export type ContratFiche = {
+  id: string;
+  reference: string;
+  box_id: string;
+  debut: string;
+  fin_prevue: string | null;
+  fin_effective: string | null;
+  statut: string;
+  loyer_mensuel_cents: number;
+  depot_garantie_cents: number;
+  preavis_jours: number;
+  box: { code: string } | null;
+};
+
+export type Historique = {
+  client: ClientFiche;
+  contrats: ContratFiche[];
+  /** Mois à venir puis historique, du plus récent au plus ancien. */
+  mois: Mois[];
+  suivi: SuiviPaiement;
+  tranches: Tranches;
+};
+
+/** Premier jour du mois, `n` mois après celui de `iso`. */
+function moisPlus(iso: string, n: number): string {
+  const { annee, mois } = versJalon(iso);
+  const total = annee * 12 + (mois - 1) + n;
+  return versIso({ annee: Math.floor(total / 12), mois: (total % 12) + 1, jour: 1 });
+}
+
+/**
+ * Tout ce qu'il faut pour suivre un client mois par mois : ses loyers émis,
+ * avec leurs tranches, et les MOIS_A_VENIR prochains mois calculés d'après
+ * ses contrats (même calcul que la génération, donc mêmes montants).
+ */
+export async function chargerHistorique(sanity: SupabaseClient, clientId: string): Promise<Historique | null> {
+  const aujourdhui = aujourdhuiIso();
+  const [repClient, repContrats] = await Promise.all([
+    sanity
+      .from('client')
+      .select('id, type, nom, raison_sociale, siret, email, telephone, adresse, code_postal, ville, note, cree_le, archive_le')
+      .eq('id', clientId)
+      .maybeSingle(),
+    sanity
+      .from('contrat')
+      .select(
+        'id, reference, box_id, debut, fin_prevue, fin_effective, statut, loyer_mensuel_cents, depot_garantie_cents, preavis_jours, box(code)',
+      )
+      .eq('client_id', clientId)
+      .order('debut'),
+  ]);
+  if (!repClient.data) return null;
+  const client = repClient.data as ClientFiche;
+  const contrats = (repContrats.data ?? []) as unknown as ContratFiche[];
+  const codeDe = new Map(contrats.map((c) => [c.id, c.box?.code ?? '—']));
+
+  const ids = contrats.map((c) => c.id);
+  const repLoyers = ids.length
+    ? await sanity
+        .from('echeance')
+        .select('id, contrat_id, periode_debut, periode_fin, montant_cents, statut, relance_envoyee_le, paye_le, moyen_paiement')
+        .in('contrat_id', ids)
+    : { data: [] };
+  const bruts = (repLoyers.data ?? []) as (LoyerPourSuivi & { moyen_paiement: string | null })[];
+  const tranches = await chargerTranches(
+    sanity,
+    bruts.map((l) => l.id),
+  );
+  const emis = avecTranches(bruts, tranches).map((l) => ({ ...l, box: codeDe.get(l.contrat_id) ?? '—' }));
+
+  // Les mois à venir : ce que la génération émettra, tant que le contrat court.
+  const deja = new Set(emis.map((l) => `${l.contrat_id}|${l.periode_debut}`));
+  const debutMoisCourant = moisPlus(aujourdhui, 0);
+  const jusquA = finDuMois(moisPlus(aujourdhui, MOIS_A_VENIR));
+  const prevus: LoyerDuMois[] = [];
+  for (const c of contrats) {
+    for (const e of echeancesDuContrat({
+      debut: c.debut,
+      fin: c.fin_effective,
+      loyerMensuelCents: c.loyer_mensuel_cents,
+      jusquA,
+    })) {
+      if (e.periode_debut < debutMoisCourant) continue;
+      if (deja.has(`${c.id}|${e.periode_debut}`)) continue;
+      prevus.push({
+        id: `prevu-${c.id}-${e.periode_debut}`,
+        contrat_id: c.id,
+        periode_debut: e.periode_debut,
+        periode_fin: e.periode_fin,
+        montant_cents: e.montant_cents,
+        statut: 'due',
+        relance_envoyee_le: null,
+        paye_le: null,
+        box: c.box?.code ?? '—',
+        prevu: true,
+      });
+    }
+  }
+
+  const actif = contrats.some((c) => !c.fin_effective || c.fin_effective >= aujourdhui);
+  return {
+    client,
+    contrats,
+    mois: moisParMois([...emis, ...prevus], aujourdhui),
+    suivi: suiviPaiement(emis, aujourdhui, actif),
+    tranches,
+  };
 }

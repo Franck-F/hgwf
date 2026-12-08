@@ -291,8 +291,8 @@ export default async function Echeances({
                   <li className="rangee" key={e.id} data-paiement={LISERE[etat]}>
                     <span>
                       <span className="rangee-titre">
-                        {e.contrat?.client_id && !clientFiltre ? (
-                          <Link href={`/echeances?voir=tous&client=${e.contrat.client_id}`}>
+                        {e.contrat?.client_id ? (
+                          <Link className="lien-fiche" href={`/clients/${e.contrat.client_id}`}>
                             {nomClient(e.contrat?.client ?? null)}
                           </Link>
                         ) : (

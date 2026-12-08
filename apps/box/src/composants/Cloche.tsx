@@ -35,7 +35,7 @@ export default function Cloche({ id, alertes }: { id: string; alertes: Alerte[] 
             {alertes.map((a) => (
               <li key={a.clientId} data-etat={a.etat}>
                 <Link
-                  href={`/echeances?client=${a.clientId}`}
+                  href={`/clients/${a.clientId}`}
                   onClick={() => panneau.current?.hidePopover()}
                 >
                   <i

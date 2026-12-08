@@ -18,7 +18,7 @@ import { chargerParc } from '@/lib/parc';
 import { situationContrat } from '@/lib/etats';
 import { aujourdhuiIso } from '@/lib/echeances';
 import { serveur } from '@/lib/supabase-serveur';
-import { euros, pluriel } from '@/lib/charte';
+import { euros, initiales, pluriel } from '@/lib/charte';
 import { geminiConfigure } from '@/lib/gemini';
 import { chargerLoyers, suivisDuParc } from '@/lib/suivi';
 import { ORDRE_PAIEMENTS, PAIEMENTS, estEtatPaiement, phrasePaiement, type EtatPaiement } from '@/lib/paiement';
@@ -37,11 +37,6 @@ type Client = {
   ville: string | null;
   cree_le: string;
 };
-
-function initiales(nom: string): string {
-  const mots = nom.replace(/[^\p{L}\s-]/gu, ' ').split(/[\s-]+/).filter(Boolean);
-  return ((mots[0]?.[0] ?? '') + (mots[1]?.[0] ?? '')).toUpperCase() || '?';
-}
 
 function normaliser(t: string): string {
   return t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -256,7 +251,9 @@ export default async function Clients({
                       </span>
                       <span>
                         <span className="rangee-titre">
-                          {affiche(c)}
+                          <Link className="lien-fiche" href={`/clients/${c.id}`}>
+                            {affiche(c)}
+                          </Link>
                           {c.type === 'societe' ? <span className="pastille pastille-nue pastille-mini">Société</span> : null}
                         </span>
                         <span className="rangee-detail">
@@ -283,7 +280,7 @@ export default async function Clients({
                           <span className="rangee-paiement">
                             <PastillePaiement etat={etat} mini />
                             {phrasePaiement(paiement) ? <span>{phrasePaiement(paiement)}</span> : null}
-                            <Link href={`/echeances?voir=tous&client=${c.id}`}>Ses loyers</Link>
+                            <Link href={`/clients/${c.id}#titre-paiements`}>Historique</Link>
                           </span>
                         ) : null}
                       </span>

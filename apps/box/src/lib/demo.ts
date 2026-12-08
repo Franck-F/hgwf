@@ -15,7 +15,7 @@
  * passe pour un vrai client (voir le commit 9ae6f01).
  */
 import { ajouterJours } from './disponibilite';
-import { aujourdhuiIso } from './echeances';
+import { aujourdhuiIso, echeancesDuContrat } from './echeances';
 
 export const modeDemo = process.env.NODE_ENV === 'development' && process.env.BOX_DEMO === '1';
 
@@ -54,9 +54,9 @@ function jeuDeDonnees(): Record<string, Ligne[]> {
   if (maintenance) maintenance.statut = 'maintenance';
 
   const clients = [
-    { id: 'cl-1', type: 'particulier', nom: 'Client démo Alpha', raison_sociale: null, email: 'alpha@exemple.test', telephone: '00 00 00 00 01', ville: 'Ville démo', cree_le: j(-280), archive_le: null },
+    { id: 'cl-1', type: 'particulier', nom: 'Client démo Alpha', raison_sociale: null, email: 'alpha@exemple.test', telephone: '00 00 00 00 01', adresse: '1 rue de la Démo', code_postal: '00000', ville: 'Ville démo', note: 'Préfère être appelé le matin.', cree_le: j(-280), archive_le: null },
     { id: 'cl-2', type: 'particulier', nom: 'Client démo Bravo', raison_sociale: null, email: 'bravo@exemple.test', telephone: null, ville: 'Ville démo', cree_le: j(-200), archive_le: null },
-    { id: 'cl-3', type: 'societe', nom: 'Contact démo', raison_sociale: 'Société Démo SARL', email: 'societe@exemple.test', telephone: '00 00 00 00 03', ville: 'Ville démo', cree_le: j(-150), archive_le: null },
+    { id: 'cl-3', type: 'societe', nom: 'Contact démo', raison_sociale: 'Société Démo SARL', siret: '00000000000000', email: 'societe@exemple.test', telephone: '00 00 00 00 03', adresse: '2 avenue de la Démo', code_postal: '00000', ville: 'Ville démo', cree_le: j(-150), archive_le: null },
     { id: 'cl-4', type: 'particulier', nom: 'Client démo Delta', raison_sociale: null, email: null, telephone: '00 00 00 00 04', ville: null, cree_le: j(-90), archive_le: null },
     { id: 'cl-5', type: 'particulier', nom: 'Client démo Écho', raison_sociale: null, email: 'echo@exemple.test', telephone: null, ville: 'Ville démo', cree_le: j(-20), archive_le: null },
     { id: 'cl-6', type: 'particulier', nom: 'Client démo Foxtrot', raison_sociale: null, email: 'foxtrot@exemple.test', telephone: null, ville: null, cree_le: j(-5), archive_le: null },
@@ -102,9 +102,9 @@ function jeuDeDonnees(): Record<string, Ligne[]> {
     if (b.statut !== 'maintenance' && k.debut <= j(0) && (!k.fin_effective || k.fin_effective > j(0))) b.statut = 'occupe';
   }
 
-  // Loyers des trois derniers mois, réglés sauf exceptions choisies pour montrer
-  // chaque état de paiement : à jour, tranche reçue, échéance proche, en retard,
-  // retard important.
+  // Loyers de toute la durée des contrats, réglés sauf exceptions choisies pour
+  // montrer chaque état de paiement : à jour, payé en retard, tranche reçue,
+  // échéance proche, en retard, retard important.
   const premierDuMois = `${j(0).slice(0, 7)}-01`;
   const decalerMois = (debut: string, n: number) => {
     const [a, m] = debut.split('-').map(Number);
@@ -120,6 +120,13 @@ function jeuDeDonnees(): Record<string, Ligne[]> {
   const horodatage = (iso: string) => `${iso}T07:00:00Z`;
 
   // [contrat, mois, statut, relancé le, tranche reçue (centimes)]
+  // [contrat, mois, jours de retard au paiement] : réglés, mais après l'échéance.
+  const tardifs: [string, string, number][] = [
+    ['k-1', decalerMois(premierDuMois, -4), 9],
+    ['k-5', decalerMois(premierDuMois, -3), 16],
+    ['k-3', moisAvant, 4],
+  ];
+
   const exceptions: [string, string, 'due', string | null, number][] = [
     ['k-2', moisPrecedent, 'due', j(-3), 0], // en retard, relancé
     ['k-5', moisAvant, 'due', ajouterJours(finMois(moisAvant), 5), 0], // retard important
@@ -132,23 +139,25 @@ function jeuDeDonnees(): Record<string, Ligne[]> {
   const reglements: Ligne[] = [];
   for (const k of contrats) {
     if (k.debut >= premierDuMois) continue;
-    if (k.fin_effective && k.fin_effective < moisPrecedent) continue;
-    for (const debut of [moisAvant, moisPrecedent, premierDuMois]) {
-      if (finMois(debut) < k.debut) continue;
+    const periodes = echeancesDuContrat({
+      debut: k.debut,
+      fin: k.fin_effective,
+      loyerMensuelCents: k.loyer_mensuel_cents,
+      jusquA: finMois(premierDuMois),
+    });
+    for (const p of periodes) {
+      const debut = `${p.periode_debut.slice(0, 7)}-01`;
       const exception = exceptions.find(([id, mois]) => id === k.id && mois === debut);
+      const tardif = tardifs.find(([id, mois]) => id === k.id && mois === debut);
       const statut = exception ? 'due' : debut === premierDuMois && k.id !== 'k-1' ? 'due' : 'payee';
       const id = `e-${k.id}-${debut}`;
       echeances.push({
         id,
         contrat_id: k.id,
-        periode_debut: debut,
-        periode_fin: finMois(debut),
-        montant_cents: k.loyer_mensuel_cents,
-        jours_factures: 30,
-        jours_periode: 30,
+        ...p,
         statut,
-        relance_envoyee_le: exception?.[3] ? horodatage(exception[3]) : null,
-        paye_le: statut === 'payee' ? ajouterJours(debut, 3) : null,
+        relance_envoyee_le: exception?.[3] ? horodatage(exception[3]) : tardif ? horodatage(ajouterJours(p.periode_fin, 5)) : null,
+        paye_le: statut !== 'payee' ? null : tardif ? ajouterJours(p.periode_fin, tardif[2]) : ajouterJours(p.periode_debut, 3),
         moyen_paiement: statut === 'payee' ? 'Virement' : null,
         note: null,
         cree_le: debut,

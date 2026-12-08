@@ -6,7 +6,10 @@ import {
   JOURS_ALERTE,
   JOURS_RETARD_GRAVE,
   alertes,
+  calendrier,
   etatLoyer,
+  libelleMois,
+  moisParMois,
   phrasePaiement,
   resteDu,
   suiviPaiement,
@@ -168,4 +171,60 @@ test('tranches : couvert en totalité, le loyer ne réclame plus rien même avan
   const l = loyer('2026-11-30', 'due', { regle_cents: 7900 });
   assert.equal(etatLoyer(l, AUJ), 'payee');
   assert.equal(suiviPaiement([l], AUJ, true).etat, 'a_jour');
+});
+
+test('mois par mois : du plus récent au plus ancien, le pire loyer donne l’état du mois', () => {
+  const box = (b, l) => ({ ...l, box: b });
+  const mois = moisParMois(
+    [
+      box('A-01', loyer('2026-10-31', 'payee', { periode_debut: '2026-10-01', paye_le: '2026-10-03' })),
+      box('A-01', loyer('2026-11-30', 'payee', { periode_debut: '2026-11-01', paye_le: '2026-12-04' })),
+      box('B-01', loyer('2026-11-30', 'due', { periode_debut: '2026-11-01', regle_cents: 2900 })),
+      box('A-01', loyer('2026-12-31', 'due', { periode_debut: '2026-12-01' })),
+      box('A-01', { ...loyer('2027-01-31', 'due', { periode_debut: '2027-01-01' }), prevu: true }),
+    ],
+    AUJ,
+  );
+  assert.deepEqual(
+    mois.map((m) => [m.cle, m.etat]),
+    [
+      ['2027-01', 'prevu'],
+      ['2026-12', 'a_payer'],
+      ['2026-11', 'retard'],
+      ['2026-10', 'paye'],
+    ],
+  );
+  const novembre = mois[2];
+  assert.equal(novembre.totalCents, 158_00);
+  assert.equal(novembre.resteCents, 50_00);
+  assert.equal(novembre.payeEnRetard, true);
+  assert.deepEqual(
+    novembre.lignes.map((l) => [l.loyer.box, l.etat, l.joursRetardPaiement]),
+    [
+      ['A-01', 'paye', 4],
+      ['B-01', 'retard', 0],
+    ],
+  );
+  assert.equal(mois[3].lignes[0].joursRetardPaiement, 0);
+  // Un mois à venir n'est pas encore dû : il ne compte pas dans le reste.
+  assert.equal(mois[0].resteCents, 0);
+  assert.equal(mois[0].totalCents, 79_00);
+});
+
+test('calendrier : douze cases par année, l’année la plus récente d’abord', () => {
+  const mois = moisParMois(
+    [
+      { ...loyer('2025-12-31', 'payee', { periode_debut: '2025-12-15' }), box: 'A-01' },
+      { ...loyer('2026-02-28', 'payee', { periode_debut: '2026-02-01' }), box: 'A-01' },
+    ],
+    AUJ,
+  );
+  const cal = calendrier(mois);
+  assert.deepEqual(cal.map((a) => a.annee), [2026, 2025]);
+  assert.equal(cal[0].mois.length, 12);
+  assert.equal(cal[0].mois[1]?.cle, '2026-02');
+  assert.equal(cal[0].mois[0], null);
+  assert.equal(cal[1].mois[11]?.cle, '2025-12');
+  assert.deepEqual(calendrier([]), []);
+  assert.equal(libelleMois('2026-11'), 'novembre 2026');
 });

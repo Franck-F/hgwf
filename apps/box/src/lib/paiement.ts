@@ -308,3 +308,131 @@ export function alertes(loyers: LoyerAvecClient[], aujourdhui: string): Alerte[]
     )
     .map(({ poids: _poids, ...a }) => a);
 }
+
+/* ── Historique d'un client, mois par mois ─────────────────────────────── */
+
+/** Nombre de mois à venir montrés après le mois en cours. */
+export const MOIS_A_VENIR = 3;
+
+export type LoyerDuMois = LoyerPourSuivi & {
+  /** Code du box loué. */
+  box: string;
+  moyen_paiement?: string | null;
+  /** Calculé d'après le contrat, pas encore émis. */
+  prevu?: boolean;
+};
+
+/** Du pire au meilleur : un mois prend l'état le pire de ses loyers. */
+export type EtatMois = 'retard_grave' | 'retard' | 'proche' | 'a_payer' | 'prevu' | 'paye' | 'annule';
+
+export const ORDRE_MOIS: EtatMois[] = ['retard_grave', 'retard', 'proche', 'a_payer', 'prevu', 'paye', 'annule'];
+
+export const ETATS_MOIS: Record<EtatMois, { libelle: string; icone: string; classe: string }> = {
+  retard_grave: { libelle: 'Retard important', icone: 'ph-warning-octagon', classe: 'mois-grave' },
+  retard: { libelle: 'En retard', icone: 'ph-warning-circle', classe: 'mois-retard' },
+  proche: { libelle: 'À régler sous 7 j', icone: 'ph-clock-countdown', classe: 'mois-proche' },
+  a_payer: { libelle: 'À régler', icone: 'ph-hourglass-medium', classe: 'mois-a-payer' },
+  prevu: { libelle: 'À venir', icone: 'ph-calendar-blank', classe: 'mois-prevu' },
+  paye: { libelle: 'Payé', icone: 'ph-check-circle', classe: 'mois-paye' },
+  annule: { libelle: 'Annulé', icone: 'ph-minus-circle', classe: 'mois-annule' },
+};
+
+export type LigneMois = {
+  loyer: LoyerDuMois;
+  etat: EtatMois;
+  /** Ce qui reste à régler (0 si payé ou annulé). */
+  reste: number;
+  /** Date du règlement complet, ou de la dernière tranche. */
+  payeLe: string | null;
+  /** Jours entre l'échéance et le règlement complet (0 : payé à temps). */
+  joursRetardPaiement: number;
+};
+
+export type Mois = {
+  /** « AAAA-MM ». */
+  cle: string;
+  etat: EtatMois;
+  /** Total des loyers du mois, annulés exclus. */
+  totalCents: number;
+  /** Reste à régler sur les loyers déjà émis. */
+  resteCents: number;
+  /** Au moins un loyer réglé après son échéance. */
+  payeEnRetard: boolean;
+  lignes: LigneMois[];
+};
+
+function etatDuLoyer(l: LoyerDuMois, aujourdhui: string): EtatMois {
+  if (l.prevu) return 'prevu';
+  const e = etatLoyer(l, aujourdhui);
+  if (e === 'payee') return 'paye';
+  if (e === 'annulee') return 'annule';
+  if (e === 'a_echoir') return 'a_payer';
+  return e;
+}
+
+/**
+ * Les loyers d'un client regroupés par mois (celui du début de période), du
+ * plus récent au plus ancien : les mois à venir d'abord, puis l'historique.
+ */
+export function moisParMois(loyers: LoyerDuMois[], aujourdhui: string): Mois[] {
+  const parMois = new Map<string, LigneMois[]>();
+  for (const l of loyers) {
+    const etat = etatDuLoyer(l, aujourdhui);
+    const payeLe =
+      etat === 'paye' ? (l.paye_le ?? l.dernier_regle_le ?? null)?.slice(0, 10) ?? null : (l.dernier_regle_le ?? null);
+    const ligne: LigneMois = {
+      loyer: l,
+      etat,
+      reste: etat === 'paye' || etat === 'annule' ? 0 : resteDu(l),
+      payeLe,
+      joursRetardPaiement: etat === 'paye' && payeLe ? Math.max(0, ecart(l.periode_fin.slice(0, 10), payeLe)) : 0,
+    };
+    const cle = l.periode_debut.slice(0, 7);
+    parMois.set(cle, [...(parMois.get(cle) ?? []), ligne]);
+  }
+
+  return [...parMois.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([cle, lignes]) => {
+      lignes.sort((a, b) => a.loyer.box.localeCompare(b.loyer.box, 'fr') || (a.loyer.periode_debut < b.loyer.periode_debut ? -1 : 1));
+      const etat = lignes.reduce<EtatMois>(
+        (pire, l) => (ORDRE_MOIS.indexOf(l.etat) < ORDRE_MOIS.indexOf(pire) ? l.etat : pire),
+        'annule',
+      );
+      return {
+        cle,
+        etat,
+        totalCents: lignes.filter((l) => l.etat !== 'annule').reduce((n, l) => n + l.loyer.montant_cents, 0),
+        resteCents: lignes.filter((l) => l.etat !== 'prevu').reduce((n, l) => n + l.reste, 0),
+        payeEnRetard: lignes.some((l) => l.joursRetardPaiement > 0),
+        lignes,
+      };
+    });
+}
+
+/** Les mois rangés en années de douze cases (janvier à décembre), l'année la plus récente d'abord. */
+export function calendrier(mois: Mois[]): { annee: number; mois: (Mois | null)[] }[] {
+  if (mois.length === 0) return [];
+  const parCle = new Map(mois.map((m) => [m.cle, m]));
+  const annees = mois.map((m) => Number(m.cle.slice(0, 4)));
+  const plusRecente = Math.max(...annees);
+  const plusAncienne = Math.min(...annees);
+  const sortie = [];
+  for (let a = plusRecente; a >= plusAncienne; a -= 1) {
+    sortie.push({
+      annee: a,
+      mois: Array.from({ length: 12 }, (_, i) => parCle.get(`${a}-${String(i + 1).padStart(2, '0')}`) ?? null),
+    });
+  }
+  return sortie;
+}
+
+/** « 2026-11 » → « novembre 2026 ». */
+export function libelleMois(cle: string, format: 'long' | 'short' = 'long'): string {
+  const [a, m] = cle.split('-').map(Number);
+  return new Date(Date.UTC(a ?? 1970, (m ?? 1) - 1, 1)).toLocaleDateString('fr-FR', {
+    month: format,
+    ...(format === 'long' ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+}

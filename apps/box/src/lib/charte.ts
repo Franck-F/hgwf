@@ -79,3 +79,9 @@ export function dateFr(iso: string | null | undefined): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
+
+/** Deux initiales pour un avatar : « Jean Dupont » → « JD ». */
+export function initiales(nom: string): string {
+  const mots = nom.replace(/[^\p{L}\s-]/gu, ' ').split(/[\s-]+/).filter(Boolean);
+  return ((mots[0]?.[0] ?? '') + (mots[1]?.[0] ?? '')).toUpperCase() || '?';
+}

@@ -129,7 +129,7 @@ export default async function FicheBox({
               <dt>{enCours ? 'Client actuel' : 'Prochain client'}</dt>
               <dd>
                 {enCours ? (
-                  <Link href={`/clients#${enCours.client_id}`}>{enCours.client_nom}</Link>
+                  <Link href={`/clients/${enCours.client_id}`}>{enCours.client_nom}</Link>
                 ) : prochain ? (
                   `${prochain.client_nom}, le ${dateCourte(prochain.debut)}`
                 ) : (
@@ -143,7 +143,7 @@ export default async function FicheBox({
                 <dd className="fait-paiement">
                   <PastillePaiement etat={paiement.etat} />
                   {phrasePaiement(paiement) ? <span className="fait-texte">{phrasePaiement(paiement)}</span> : null}
-                  <Link href={`/echeances?voir=tous&client=${occupantDuJour.client_id}`}>Voir ses loyers</Link>
+                  <Link href={`/clients/${occupantDuJour.client_id}#titre-paiements`}>Historique</Link>
                 </dd>
               </div>
             ) : null}
@@ -201,7 +201,11 @@ export default async function FicheBox({
                 return (
                   <li className="rangee" key={c.id} data-paiement={montrer ? p.etat : undefined}>
                     <span>
-                      <span className="rangee-titre">{c.client_nom}</span>
+                      <span className="rangee-titre">
+                        <Link className="lien-fiche" href={`/clients/${c.client_id}`}>
+                          {c.client_nom}
+                        </Link>
+                      </span>
                       <span className="rangee-detail">
                         {c.reference} · {dateCourte(c.debut)} → {c.fin ? dateCourte(c.fin) : 'sans fin'} ·{' '}
                         {euros(c.loyer_mensuel_cents)} / mois

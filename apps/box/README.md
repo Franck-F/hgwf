@@ -110,9 +110,10 @@ Next.js 16, rendu serveur, port 3002 en développement (`pnpm --filter box dev`)
 | `/box/[id]` | fiche d'un box : état en une phrase, calendrier, contrats, journal, maintenance |
 | `/contrats` | contrats en cours, à venir, terminés ; sortie (date future possible) |
 | `/contrats/nouveau` | nouveau contrat en partant de la date : seuls les box libres sur la période sont proposés |
-| `/clients` | fiches clients, recherche, box loués |
+| `/clients` | liste des clients, recherche, box loués |
+| `/clients/[id]` | **fiche client** : coordonnées modifiables, box loués, paiements mois par mois |
 | `/echeances` | loyers : à traiter, encaissés, annulés ; génération et relances |
-| `/parametrage` | **Parc** : l'équipe déclare elle-même locaux, tailles, tarifs et box |
+| `/parametrage` | **Parc** : box par taille, prix, ajout de box en un seul formulaire |
 
 L'interface suit les conventions des applications Apple : police système,
 couleurs sémantiques claires et sombres, barre latérale sur ordinateur, barre
@@ -151,6 +152,19 @@ est ignorée.
 **Aucune valeur du parc n'est écrite dans le code.** Tout se saisit depuis le
 paramétrage et se corrige ensuite : le fichier `db/seed-parc.exemple.sql` ne
 sert plus que de secours pour une reprise en masse.
+
+### Parc : un seul formulaire
+
+Local, taille, prix et box sont liés : on les saisit ensemble, dans
+« Ajouter des box ». Le local est demandé une seule fois, au premier ajout. On
+choisit une taille existante ou on en crée une avec son prix par mois ; le
+début du code et le premier numéro libre sont proposés, et l'aperçu
+(« Codes : B-09 → B-13 ») signale un code déjà pris avant l'envoi.
+
+Le prix d'une taille se change sur sa ligne (« Changer le prix ») : un
+nouveau tarif part du jour même, l'ancien reste dans l'historique. Deux
+changements le même jour corrigent le tarif du jour au lieu d'en empiler un
+second.
 
 ### Deux aides à la saisie
 
@@ -267,19 +281,40 @@ On retrouve l'état partout :
 - **Alertes** : une cloche, en haut de la barre latérale (en haut à droite sur
   téléphone), sur chaque écran. Elle compte les clients en retard ou dus dans
   les 7 jours et ouvre leur liste, le plus urgent d'abord ; chaque ligne mène
-  aux loyers du client. Calculée à chaque affichage (`chargerAlertes` dans
+  à la fiche du client. Calculée à chaque affichage (`chargerAlertes` dans
   `src/lib/suivi.ts`), elle n'a rien à marquer comme lu : une alerte disparaît
   quand le loyer est réglé ;
 - **Disponibilité** : une marque ronde sur la porte d'un box occupé en retard
   (rouge) ou à échéance proche (orange) ;
 - **Clients** : compteurs qui filtrent la liste (`?paiement=retard`), liseré de
-  couleur, phrase et lien vers les loyers du client ; les retards remontent en
+  couleur, phrase et lien vers l'historique du client ; les retards remontent en
   tête ;
+- **Fiche client** : l'état en tête, quatre chiffres (en retard, prochain
+  loyer, loyer mensuel, encaissé), puis les paiements mois par mois (voir
+  ci-dessous) ;
 - **Contrats** et **fiche d'un box** : la même pastille, au niveau du contrat ;
 - **Loyers** : cinq états, filtre par client (`?client=`), tranches reçues avec
   leur jauge.
 
 L'équipe n'est pas prévenue par e-mail : les alertes vivent dans l'outil.
+
+### Historique mois par mois
+
+Le loyer étant mensuel, la fiche client le suit **par mois**
+(`moisParMois` dans `src/lib/paiement.ts`, testé) :
+
+- un calendrier, une ligne par année et une case par mois, colorée selon
+  l'état du mois ; un point signale un mois payé en retard ;
+- sous le calendrier, chaque mois avec ses loyers (un par box), le moyen et la
+  date de paiement, les tranches et le bouton d'encaissement si le loyer est
+  dû ;
+- les **trois mois à venir** sont projetés depuis les contrats en cours, avec la
+  même règle que la génération ; ils apparaissent « À venir », en pointillé,
+  et deviennent de vrais loyers le premier jour du mois ;
+- par défaut, les 12 derniers mois ; « Voir les N mois précédents » affiche
+  tout.
+
+Un mois prend l'état de son pire loyer, comme le client.
 
 ### Tâche du matin
 
