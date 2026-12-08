@@ -102,42 +102,84 @@ function jeuDeDonnees(): Record<string, Ligne[]> {
     if (b.statut !== 'maintenance' && k.debut <= j(0) && (!k.fin_effective || k.fin_effective > j(0))) b.statut = 'occupe';
   }
 
+  // Loyers des trois derniers mois, réglés sauf exceptions choisies pour montrer
+  // chaque état de paiement : à jour, tranche reçue, échéance proche, en retard,
+  // retard important.
   const premierDuMois = `${j(0).slice(0, 7)}-01`;
-  const moisPrecedent = (() => {
-    const [a, m] = j(0).split('-').map(Number);
-    const mm = m === 1 ? 12 : (m ?? 1) - 1;
-    return `${mm === 12 ? (a ?? 2026) - 1 : a}-${String(mm).padStart(2, '0')}-01`;
-  })();
+  const decalerMois = (debut: string, n: number) => {
+    const [a, m] = debut.split('-').map(Number);
+    const total = (a ?? 2026) * 12 + ((m ?? 1) - 1) + n;
+    return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}-01`;
+  };
+  const moisPrecedent = decalerMois(premierDuMois, -1);
+  const moisAvant = decalerMois(premierDuMois, -2);
   const finMois = (debut: string) => {
     const [a, m] = debut.split('-').map(Number);
     return `${debut.slice(0, 8)}${new Date(Date.UTC(a ?? 2026, m ?? 1, 0)).getUTCDate()}`;
   };
+  const horodatage = (iso: string) => `${iso}T07:00:00Z`;
+
+  // [contrat, mois, statut, relancé le, tranche reçue (centimes)]
+  const exceptions: [string, string, 'due', string | null, number][] = [
+    ['k-2', moisPrecedent, 'due', j(-3), 0], // en retard, relancé
+    ['k-5', moisAvant, 'due', ajouterJours(finMois(moisAvant), 5), 0], // retard important
+    ['k-5', moisPrecedent, 'due', null, 0],
+    ['k-3', moisPrecedent, 'due', null, 2500], // en retard, une tranche reçue
+    ['k-11', premierDuMois, 'due', null, 5000], // à jour, acompte sur le mois en cours
+  ];
+
   const echeances: Ligne[] = [];
-  contrats
-    .filter((k) => k.debut < premierDuMois)
-    .forEach((k, i) => {
-      for (const [debut, statut] of [
-        [moisPrecedent, i % 4 === 1 ? 'due' : 'payee'],
-        [premierDuMois, i % 3 === 0 ? 'payee' : 'due'],
-      ] as const) {
-        echeances.push({
-          id: `e-${k.id}-${debut}`,
-          contrat_id: k.id,
-          periode_debut: debut,
-          periode_fin: finMois(debut),
-          montant_cents: k.loyer_mensuel_cents,
-          jours_factures: 30,
-          jours_periode: 30,
-          statut,
-          relance_envoyee_le: null,
-          paye_le: statut === 'payee' ? ajouterJours(debut, 3) : null,
-          moyen_paiement: statut === 'payee' ? 'Virement' : null,
-          note: null,
-          cree_le: debut,
-          contrat: { reference: k.reference, client: k.client, box: { code: k.box.code } },
-        });
+  const reglements: Ligne[] = [];
+  for (const k of contrats) {
+    if (k.debut >= premierDuMois) continue;
+    if (k.fin_effective && k.fin_effective < moisPrecedent) continue;
+    for (const debut of [moisAvant, moisPrecedent, premierDuMois]) {
+      if (finMois(debut) < k.debut) continue;
+      const exception = exceptions.find(([id, mois]) => id === k.id && mois === debut);
+      const statut = exception ? 'due' : debut === premierDuMois && k.id !== 'k-1' ? 'due' : 'payee';
+      const id = `e-${k.id}-${debut}`;
+      echeances.push({
+        id,
+        contrat_id: k.id,
+        periode_debut: debut,
+        periode_fin: finMois(debut),
+        montant_cents: k.loyer_mensuel_cents,
+        jours_factures: 30,
+        jours_periode: 30,
+        statut,
+        relance_envoyee_le: exception?.[3] ? horodatage(exception[3]) : null,
+        paye_le: statut === 'payee' ? ajouterJours(debut, 3) : null,
+        moyen_paiement: statut === 'payee' ? 'Virement' : null,
+        note: null,
+        cree_le: debut,
+        contrat: { reference: k.reference, client_id: k.client_id, box_id: k.box_id, client: k.client, box: { code: k.box.code } },
+      });
+      if (exception?.[4]) {
+        reglements.push({ id: `r-${id}`, echeance_id: id, montant_cents: exception[4], paye_le: ajouterJours(debut, 4), moyen_paiement: 'Espèces' });
       }
+    }
+  }
+
+  // Échéance proche : le premier loyer d'un contrat récent, à régler sous 5 jours.
+  const recent = contrats.find((k) => k.id === 'k-8');
+  if (recent) {
+    echeances.push({
+      id: 'e-k-8-entree',
+      contrat_id: recent.id,
+      periode_debut: recent.debut,
+      periode_fin: j(5),
+      montant_cents: recent.loyer_mensuel_cents,
+      jours_factures: 9,
+      jours_periode: 30,
+      statut: 'due',
+      relance_envoyee_le: null,
+      paye_le: null,
+      moyen_paiement: null,
+      note: null,
+      cree_le: recent.debut,
+      contrat: { reference: recent.reference, client_id: recent.client_id, box_id: recent.box_id, client: recent.client, box: { code: recent.box.code } },
     });
+  }
 
   const mouvements: Ligne[] = contrats.flatMap((k, i) => {
     const liste: Ligne[] = [];
@@ -155,6 +197,7 @@ function jeuDeDonnees(): Record<string, Ligne[]> {
     client: clients,
     contrat: contrats,
     echeance: echeances,
+    reglement: reglements,
     mouvement: mouvements,
   };
 }

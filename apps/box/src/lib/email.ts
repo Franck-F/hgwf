@@ -71,10 +71,13 @@ export function gabaritHtml({
   titre,
   paragraphes,
   lignes = [],
+  bouton,
 }: {
   titre: string;
   paragraphes: string[];
   lignes?: [string, string][];
+  /** Lien d'action, en bas du message. Adresse en https uniquement. */
+  bouton?: { texte: string; url: string };
 }): string {
   const corps = paragraphes
     .map(
@@ -93,12 +96,17 @@ export function gabaritHtml({
         .join('')}</table>`
     : '';
 
+  const lien =
+    bouton && /^https:\/\//.test(bouton.url)
+      ? `<p style="margin:8px 0 0"><a href="${echapper(bouton.url).replace(/"/g, '&quot;')}" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#063565;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">${echapper(bouton.texte)}</a></p>`
+      : '';
+
   return `<!doctype html><html lang="fr"><body style="margin:0;padding:24px;background:#f4f4f7;font-family:Arial,Helvetica,sans-serif">
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:10px">
 <tr><td style="padding:28px 30px">
 <p style="margin:0 0 4px;font-size:11px;letter-spacing:1px;color:#6f7089">HGWF CARGO</p>
 <h1 style="margin:0 0 18px;font-size:20px;color:#16182c">${echapper(titre)}</h1>
-${corps}${tableau}
+${corps}${tableau}${lien}
 <p style="margin:22px 0 0;font-size:12px;line-height:1.6;color:#6f7089">
 HGWF Cargo · contact@hgwf-cargo.fr · 09 62 03 80 13
 </p>

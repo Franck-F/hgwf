@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { serveur } from '@/lib/supabase-serveur';
+import { aujourdhuiIso } from '@/lib/echeances';
 
 /**
  * Structure commune, à la manière d'une app Apple :
@@ -12,6 +13,9 @@ import { serveur } from '@/lib/supabase-serveur';
  * Les rubriques portent le nom de ce qu'elles contiennent (« Disponibilité »,
  * « Loyers ») plutôt qu'un « Accueil » qui ne dit rien. La sortie vit avec le
  * compte : en bas de la barre latérale, et en pied de page sur téléphone.
+ *
+ * « Loyers » porte le nombre de clients en retard de paiement, sur chaque
+ * écran : le rappel est visible sans avoir à aller le chercher.
  */
 
 const ONGLETS = [
@@ -37,9 +41,28 @@ export default async function Cadre({
   children: React.ReactNode;
 }) {
   const client = await serveur();
-  const {
-    data: { user },
-  } = await client.auth.getUser();
+  const [
+    {
+      data: { user },
+    },
+    { data: retards },
+  ] = await Promise.all([
+    client.auth.getUser(),
+    client.from('echeance').select('contrat(client_id)').eq('statut', 'due').lt('periode_fin', aujourdhuiIso()),
+  ]);
+
+  const enRetard = new Set(
+    ((retards ?? []) as unknown as { contrat: { client_id: string } | null }[])
+      .map((r) => r.contrat?.client_id)
+      .filter(Boolean),
+  ).size;
+  const badge = (href: string) =>
+    href === '/echeances' && enRetard > 0 ? (
+      <span className="nav-badge" title={`${enRetard} client${enRetard > 1 ? 's' : ''} en retard de paiement`}>
+        {enRetard}
+        <span className="masque"> client{enRetard > 1 ? 's' : ''} en retard</span>
+      </span>
+    ) : null;
 
   return (
     <div className="app">
@@ -61,6 +84,7 @@ export default async function Cadre({
                 <Link href={o.href} aria-current={actif === o.href ? 'page' : undefined}>
                   <i className={`ph ${o.icone}`} aria-hidden="true" />
                   {o.libelle}
+                  {badge(o.href)}
                 </Link>
               </li>
             ))}
@@ -99,7 +123,10 @@ export default async function Cadre({
           const courant = actif === o.href;
           return (
             <Link key={o.href} href={o.href} aria-current={courant ? 'page' : undefined}>
-              <i className={`${courant ? 'ph-fill' : 'ph'} ${o.icone}`} aria-hidden="true" />
+              <span className="onglet-icone">
+                <i className={`${courant ? 'ph-fill' : 'ph'} ${o.icone}`} aria-hidden="true" />
+                {badge(o.href)}
+              </span>
               {o.libelle}
             </Link>
           );

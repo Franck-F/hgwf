@@ -13,6 +13,10 @@ import { chargerParc, type ContratParc } from '@/lib/parc';
 import { SITUATIONS, situationContrat, type SituationContrat } from '@/lib/etats';
 import { aujourdhuiIso } from '@/lib/echeances';
 import { dateCourte, euros, pluriel } from '@/lib/charte';
+import { serveur } from '@/lib/supabase-serveur';
+import { chargerLoyers, suivisDuParc } from '@/lib/suivi';
+import { phrasePaiement } from '@/lib/paiement';
+import PastillePaiement from '@/composants/PastillePaiement';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +53,8 @@ export default async function Contrats({
 
   const parc = await chargerParc();
   const aujourdhui = aujourdhuiIso();
+  const { loyers: loyersDus } = await chargerLoyers(await serveur());
+  const { parContrat } = suivisDuParc(parc, loyersDus, aujourdhui);
 
   const avecSituation = parc.contrats.map((c) => ({ c, s: situationContrat(c, aujourdhui) }));
   const enCours = avecSituation.filter(({ s }) => s === 'en_cours' || s === 'sortie_prevue');
@@ -121,8 +127,16 @@ export default async function Contrats({
             visibles.map(({ c, s }) => {
               const box = parc.codes.get(c.box_id);
               const sortiePossible = c.statut === 'actif' && c.fin_effective === null && s !== 'termine';
+              const paiement = parContrat.get(c.id);
+              // Un contrat terminé et soldé n'a plus rien à dire sur le paiement.
+              const montrerPaiement =
+                paiement && paiement.etat !== 'sans_loyer' && !(s === 'termine' && paiement.etat === 'a_jour');
               return (
-                <li className="rangee rangee-contrat" key={c.id}>
+                <li
+                  className="rangee rangee-contrat"
+                  key={c.id}
+                  data-paiement={montrerPaiement ? paiement.etat : undefined}
+                >
                   <span>
                     <span className="rangee-titre">{c.client_nom}</span>
                     <span className="rangee-detail">
@@ -133,6 +147,13 @@ export default async function Contrats({
                       {c.reference} · préavis {c.preavis_jours} j
                       {c.depot_garantie_cents > 0 ? ` · dépôt ${euros(c.depot_garantie_cents)}` : ''}
                     </span>
+                    {montrerPaiement ? (
+                      <span className="rangee-paiement">
+                        <PastillePaiement etat={paiement.etat} mini />
+                        <span>{phrasePaiement(paiement, aujourdhui)}</span>
+                        <Link href={`/echeances?voir=tous&client=${c.client_id}`}>Loyers</Link>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="rangee-fin rangee-fin-pile">
                     <span className="rangee-valeur">{euros(c.loyer_mensuel_cents)} / mois</span>

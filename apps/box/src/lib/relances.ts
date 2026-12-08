@@ -15,11 +15,15 @@ import 'server-only';
  *   3. uniquement passé la date d'échéance, avec un délai de grâce ;
  *   4. l'horodatage est posé même si l'envoi échoue, sinon une adresse qui
  *      rejette nos messages serait relancée tous les jours.
+ *
+ * Un loyer réglé en partie est relancé pour son reste seulement, et le
+ * message dit ce qui a déjà été reçu.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { envoiConfigure, envoyerEmail, gabaritHtml } from './email';
 import { aujourdhuiIso, libellePeriode } from './echeances';
 import { ajouterJours } from './disponibilite';
+import { chargerTranches } from './suivi';
 
 /** Jours de grâce après la fin de période avant qu'une relance parte. */
 export const DELAI_DE_GRACE = 5;
@@ -76,6 +80,7 @@ export async function relancerImpayes(sanity: SupabaseClient): Promise<Bilan> {
   }
 
   const lignes = (data ?? []) as unknown as Ligne[];
+  const tranches = lignes.length ? await chargerTranches(sanity) : null;
   if (lignes.length === 0) {
     return {
       ok: true,
@@ -103,17 +108,22 @@ export async function relancerImpayes(sanity: SupabaseClient): Promise<Bilan> {
     const adresse = client.email.trim();
     const nom = client.type === 'societe' ? (client.raison_sociale ?? client.nom) : client.nom;
     const periode = libellePeriode(e.periode_debut, e.periode_fin, e.jours_periode);
-    const montant = (e.montant_cents / 100).toLocaleString('fr-FR', {
-      style: 'currency',
-      currency: 'EUR',
-    });
+    const enEuros = (cents: number) =>
+      (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+    const recu = (tranches?.parEcheance.get(e.id) ?? []).reduce((n, t) => n + t.montant_cents, 0);
+    const reste = e.montant_cents - recu;
+    // Soldé entre-temps, statut pas encore à jour : rien à réclamer.
+    if (reste <= 0) continue;
+    const montant = enEuros(reste);
     const box = e.contrat?.box?.code ?? '';
 
     // Texte volontairement procédural : une échéance qui est passée, pas une
     // offre. C'est ce qui le maintient du côté transactionnel.
     const paragraphes = [
       `Bonjour ${nom},`,
-      `Le loyer de votre box ${box} pour la période ${periode} n’apparaît pas encore comme réglé dans nos comptes.`,
+      recu > 0
+        ? `Nous avons bien reçu ${enEuros(recu)} pour le loyer de votre box ${box} (période ${periode}). Il reste ${montant} à régler sur ${enEuros(e.montant_cents)}.`
+        : `Le loyer de votre box ${box} pour la période ${periode} n’apparaît pas encore comme réglé dans nos comptes.`,
       'Si le règlement est parti entre-temps, ce message n’appelle aucune action de votre part.',
       'Dans le cas contraire, vous pouvez nous joindre pour convenir des modalités.',
     ];
@@ -121,7 +131,7 @@ export async function relancerImpayes(sanity: SupabaseClient): Promise<Bilan> {
     const lignesTableau: [string, string][] = [
       ['Box', box],
       ['Période', periode],
-      ['Montant', montant],
+      [recu > 0 ? 'Reste à régler' : 'Montant', montant],
       ['Contrat', e.contrat?.reference ?? ''],
     ];
 

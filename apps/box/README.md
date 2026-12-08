@@ -211,7 +211,8 @@ Une échéance est un loyer **interne**, pas une facture au sens légal.
 
 Une relance part **5 jours après la fin de période**, **une seule fois par
 loyer**, et uniquement sur un loyer encore dû. Un loyer encaissé ou annulé ne
-relance personne.
+relance personne. Un loyer réglé en partie est relancé pour son **reste**, et
+le message dit ce qui a déjà été reçu.
 
 L'horodatage est posé **même quand l'envoi échoue** : sinon une adresse qui
 rejette nos messages serait relancée tous les jours, et c'est ainsi qu'on finit
@@ -220,14 +221,82 @@ en liste noire.
 Le texte est procédural — une échéance qui est passée, pas une offre. C'est ce
 qui le maintient du côté transactionnel plutôt que prospection.
 
-Le même code sert au bouton de l'écran et à la route `/api/relances`, protégée
-par `CRON_SECRET`. **Cette route n'est pas encore branchée** : l'application
-n'est pas déployée, donc aucune tâche planifiée ne peut l'appeler. Aujourd'hui
-la relance se déclenche à la main, et le bouton demande confirmation.
+### Règlement en une ou plusieurs tranches
+
+Un loyer se règle en une fois ou par tranches (`db/006_reglements_en_tranches.sql`).
+Chaque tranche est une ligne de `reglement` : montant, date, moyen de paiement.
+La base tient trois règles :
+
+- une tranche ne dépasse jamais le reste à régler, et ne se pose que sur un
+  loyer encore dû ;
+- la tranche qui solde le loyer le passe à « payé » ; une tranche retirée le
+  repasse à « dû » ;
+- une tranche ne se modifie pas : on la retire (trace dans le journal), puis on
+  la ressaisit.
+
+Les loyers payés avant la migration n'ont pas de tranche : ils restent payés en
+totalité. **Tant que la migration 006 n'est pas appliquée**, l'application
+fonctionne mais n'accepte qu'un règlement en totalité.
+
+Migration vérifiée le 08/12/2026 sur un Postgres local (PGlite) : solde
+automatique, refus du dépassement, du loyer payé ou annulé, retrait qui rouvre le
+loyer, modification impossible, aucun accès anonyme.
+
+### Suivi des paiements
+
+Chaque client, contrat et box a un état de paiement, calculé dans
+`src/lib/paiement.ts` (pur, testé dans `test/paiement.test.mjs`) :
+
+| État | Couleur | Règle |
+|---|---|---|
+| Retard important | rouge sombre | un loyer échu depuis plus de 30 jours |
+| En retard | rouge | un loyer échu (lendemain de la fin de période) et non soldé |
+| Échéance proche | orange | un loyer à régler dans les 7 jours |
+| À jour | vert | rien d'échu impayé |
+| Sans loyer en cours | gris | aucun contrat en cours, rien à régler |
+
+L'état d'un client est le **pire** de ses loyers : avoir réglé décembre ne
+rattrape pas novembre. Les montants affichés sont toujours le **reste** à
+régler, tranches déduites.
+
+La couleur ne porte jamais l'information seule : icône et phrase la répètent.
+On la retrouve partout :
+
+- **Disponibilité** : bandeau « Paiements des clients » en tête, et une marque
+  ronde sur la porte d'un box occupé en retard (rouge) ou à échéance proche
+  (orange) ;
+- **Clients** : compteurs qui filtrent la liste (`?paiement=retard`), liseré de
+  couleur, phrase et lien vers les loyers du client ; les retards remontent en
+  tête ;
+- **Contrats** et **fiche d'un box** : la même pastille, au niveau du contrat ;
+- **Loyers** : cinq états, filtre par client (`?client=`), tranches reçues avec
+  leur jauge ;
+- **Navigation** : la rubrique « Loyers » porte le nombre de clients en retard,
+  sur chaque écran.
+
+### Tâche du matin et point à l'équipe
+
+`/api/relances`, appelée chaque jour à 7 h UTC (`vercel.json`) et protégée par
+`CRON_SECRET`, enchaîne trois étapes, dont aucune n'empêche les suivantes :
+
+1. **génère les loyers manquants** du mois — sans elle, un mois oublié ne
+   laisserait aucun loyer à suivre et le client paraîtrait à jour à tort ;
+2. **relance les clients** en retard (règles ci-dessus) ;
+3. **envoie le point des loyers à l'équipe** (`EMAIL_INTERNE`) : clients en
+   retard avec montant, ancienneté, dernière relance et téléphone, puis
+   échéances des 7 jours, et un lien vers la liste filtrée.
+
+Le point ne part pas tous les jours : **le lundi** (point de la semaine), et les
+autres jours **seulement s'il y a du nouveau** — un loyer passé en retard ou en
+retard important, une échéance entrée dans la fenêtre des 7 jours, des relances
+envoyées ou en échec.
+
+Les boutons de l'écran Loyers (générer, relancer) appellent le même code.
 
 ## Reste à faire
 
-1. Déployer sur `box.hgwf-cargo.fr`, puis brancher la tâche planifiée.
+1. Appliquer `db/006_reglements_en_tranches.sql` dans Supabase (SQL Editor),
+   pour activer le règlement par tranches.
 2. Trancher qui facture, et par quelle plateforme agréée avant le 01/09/2027.
 3. Activer la protection contre les mots de passe compromis dans Supabase
    (*Authentication → Policies*) — signalée par le linter depuis le passage au

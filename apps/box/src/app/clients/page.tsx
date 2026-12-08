@@ -6,6 +6,9 @@
  * un particulier non. L'écran le rappelle là où la décision se prend.
  *
  * La liste passe d'abord ; la création reste à un clic, dans un dépliant.
+ *
+ * Chaque fiche porte l'état de paiement du client (le pire de ses loyers) :
+ * les clients en retard remontent en tête, et les compteurs filtrent la liste.
  */
 import Link from 'next/link';
 import Cadre from '@/composants/Cadre';
@@ -17,6 +20,9 @@ import { aujourdhuiIso } from '@/lib/echeances';
 import { serveur } from '@/lib/supabase-serveur';
 import { euros, pluriel } from '@/lib/charte';
 import { geminiConfigure } from '@/lib/gemini';
+import { chargerLoyers, suivisDuParc } from '@/lib/suivi';
+import { ORDRE_PAIEMENTS, PAIEMENTS, estEtatPaiement, phrasePaiement, type EtatPaiement } from '@/lib/paiement';
+import PastillePaiement from '@/composants/PastillePaiement';
 import { creerClient } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -48,6 +54,8 @@ export default async function Clients({
 }) {
   const sp = await searchParams;
   const recherche = typeof sp.q === 'string' ? sp.q.trim().slice(0, 80) : '';
+  const paiementLu = typeof sp.paiement === 'string' ? sp.paiement : undefined;
+  const paiementFiltre = estEtatPaiement(paiementLu) ? paiementLu : undefined;
 
   const [client, parc] = await Promise.all([serveur(), chargerParc()]);
   const { data } = await client
@@ -57,6 +65,9 @@ export default async function Clients({
     .order('nom');
   const clients = (data ?? []) as Client[];
   const aujourdhui = aujourdhuiIso();
+  const { loyers } = await chargerLoyers(client);
+  const { parClient } = suivisDuParc(parc, loyers, aujourdhui);
+  const etatDe = (id: string): EtatPaiement => parClient.get(id)?.etat ?? 'sans_loyer';
 
   // Contrats en cours ou à venir, par client, d'après leurs dates.
   const suivis = new Map<string, { box: { id: string; code: string; avenir: boolean }[]; loyer: number }>();
@@ -71,11 +82,40 @@ export default async function Clients({
 
   const affiche = (c: Client) => (c.type === 'societe' ? (c.raison_sociale ?? c.nom) : c.nom);
   const cle = normaliser(recherche);
-  const visibles = cle
+  const trouves = cle
     ? clients.filter((c) =>
         normaliser([affiche(c), c.nom, c.email, c.telephone, c.ville].filter(Boolean).join(' ')).includes(cle),
       )
     : clients;
+  // Les plus en retard d'abord, puis par nom : le suivi se lit de haut en bas.
+  const visibles = (paiementFiltre ? trouves.filter((c) => etatDe(c.id) === paiementFiltre) : trouves).sort(
+    (a, b) =>
+      ORDRE_PAIEMENTS.indexOf(etatDe(a.id)) - ORDRE_PAIEMENTS.indexOf(etatDe(b.id)) ||
+      affiche(a).localeCompare(affiche(b), 'fr'),
+  );
+
+  const compteParEtat = Object.fromEntries(ORDRE_PAIEMENTS.map((e) => [e, 0])) as Record<EtatPaiement, number>;
+  const resteParEtat = Object.fromEntries(ORDRE_PAIEMENTS.map((e) => [e, 0])) as Record<EtatPaiement, number>;
+  for (const c of clients) {
+    const s = parClient.get(c.id);
+    const e = etatDe(c.id);
+    compteParEtat[e] += 1;
+    resteParEtat[e] += e === 'proche' ? (s?.procheCents ?? 0) : (s?.retardCents ?? 0);
+  }
+  const lienPaiement = (e: EtatPaiement | undefined) => {
+    const q = new URLSearchParams();
+    if (recherche) q.set('q', recherche);
+    if (e) q.set('paiement', e);
+    const t = q.toString();
+    return t ? `/clients?${t}` : '/clients';
+  };
+  const DETAIL_PAIEMENT: Record<EtatPaiement, (n: number, cents: number) => string> = {
+    retard_grave: (_n, cents) => (cents ? `${euros(cents)} dus depuis plus de 30 j` : 'plus de 30 jours'),
+    retard: (_n, cents) => (cents ? `${euros(cents)} échus impayés` : 'loyer échu impayé'),
+    proche: (_n, cents) => (cents ? `${euros(cents)} à régler sous 7 j` : 'échéance sous 7 jours'),
+    a_jour: () => 'rien d’échu impayé',
+    sans_loyer: () => 'aucun box en cours',
+  };
 
   const avecContrat = clients.filter((c) => suivis.has(c.id)).length;
   const societes = clients.filter((c) => c.type === 'societe').length;
@@ -90,6 +130,36 @@ export default async function Clients({
           </p>
         </div>
       </header>
+
+      {clients.length > 0 ? (
+        <section className="section" aria-label="Paiements">
+          <div className="chiffres">
+            {ORDRE_PAIEMENTS.filter(
+              (e) => e === 'a_jour' || e === 'retard' || e === 'proche' || compteParEtat[e] > 0,
+            ).map((e) => {
+              const choisi = paiementFiltre === e;
+              const probleme = e !== 'a_jour' && e !== 'sans_loyer' && compteParEtat[e] > 0;
+              return (
+                <Link
+                  key={e}
+                  className="chiffre chiffre-alerte"
+                  href={lienPaiement(choisi ? undefined : e)}
+                  aria-current={choisi ? 'true' : undefined}
+                  title={choisi ? 'Afficher tous les clients' : `N’afficher que : ${PAIEMENTS[e].libelle.toLowerCase()}`}
+                  style={probleme ? ({ '--couleur-chiffre': PAIEMENTS[e].couleur } as React.CSSProperties) : undefined}
+                >
+                  <span className="chiffre-tete">
+                    <span className="chiffre-point" style={{ background: PAIEMENTS[e].couleur }} aria-hidden="true" />
+                    {PAIEMENTS[e].pluriel}
+                  </span>
+                  <span className="chiffre-valeur">{compteParEtat[e]}</span>
+                  <span className="chiffre-detail">{DETAIL_PAIEMENT[e](compteParEtat[e], resteParEtat[e])}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
 
       <details className="depliant" id="nouveau">
         <summary>
@@ -143,10 +213,14 @@ export default async function Clients({
         <div className="section-entete">
           <h2 className="section-titre" id="titre-fiches">
             Fiches
-            {recherche ? <span className="section-compte">{pluriel(visibles.length, 'résultat')}</span> : null}
+            {paiementFiltre ? ` · ${PAIEMENTS[paiementFiltre].libelle}` : ''}
+            {recherche || paiementFiltre ? (
+              <span className="section-compte">{pluriel(visibles.length, 'résultat')}</span>
+            ) : null}
           </h2>
           {clients.length > 0 ? (
             <form className="recherche" action="/clients" method="get" role="search">
+              {paiementFiltre ? <input type="hidden" name="paiement" value={paiementFiltre} /> : null}
               <i className="ph ph-magnifying-glass" aria-hidden="true" />
               <label className="masque" htmlFor="q">
                 Rechercher un client
@@ -176,14 +250,24 @@ export default async function Clients({
           <ul className="liste">
             {visibles.length === 0 ? (
               <li className="liste-vide">
-                Aucun client ne correspond à « {recherche} ». <Link href="/clients">Effacer la recherche</Link>
+                {recherche
+                  ? `Aucun client ne correspond à « ${recherche} »${paiementFiltre ? ' dans ce filtre' : ''}. `
+                  : `Aucun client « ${PAIEMENTS[paiementFiltre ?? 'a_jour'].libelle.toLowerCase()} ». `}
+                <Link href="/clients">Tout afficher</Link>
               </li>
             ) : (
               visibles.map((c) => {
                 const suivi = suivis.get(c.id);
                 const contact = [c.email, c.telephone, c.ville].filter(Boolean).join(' · ');
+                const paiement = parClient.get(c.id);
+                const etat = etatDe(c.id);
                 return (
-                  <li className="rangee rangee-avec-icone" key={c.id} id={c.id}>
+                  <li
+                    className="rangee rangee-avec-icone"
+                    key={c.id}
+                    id={c.id}
+                    data-paiement={etat === 'sans_loyer' ? undefined : etat}
+                  >
                     <span className="rangee-debut">
                       <span className={`avatar${c.type === 'societe' ? ' avatar-societe' : ''}`} aria-hidden="true">
                         {c.type === 'societe' ? <i className="ph ph-buildings" /> : initiales(c.nom)}
@@ -211,6 +295,13 @@ export default async function Clients({
                                 {b.avenir ? ' (à venir)' : ''}
                               </Link>
                             ))}
+                          </span>
+                        ) : null}
+                        {paiement && etat !== 'sans_loyer' ? (
+                          <span className="rangee-paiement">
+                            <PastillePaiement etat={etat} mini />
+                            <span>{phrasePaiement(paiement, aujourdhui)}</span>
+                            <Link href={`/echeances?voir=tous&client=${c.id}`}>Ses loyers</Link>
                           </span>
                         ) : null}
                       </span>

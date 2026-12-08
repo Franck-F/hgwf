@@ -1,8 +1,13 @@
 /**
- * Relance des loyers en retard, déclenchée par une tâche planifiée.
+ * Tâche du matin (vercel.json, 7 h UTC), dans cet ordre :
+ *   1. génère les loyers manquants — un mois qui commence crée ses loyers sans
+ *      que personne ait à y penser ;
+ *   2. relance les clients dont un loyer est en retard (une fois par loyer) ;
+ *   3. envoie à l'équipe le point des loyers, s'il y a du nouveau.
  *
- * Même code que le bouton de l'écran : un envoi manuel et un envoi automatique
- * qui divergeraient, ce serait deux comportements à vérifier au lieu d'un.
+ * Même code que les boutons de l'écran : un envoi manuel et un envoi
+ * automatique qui divergeraient, ce serait deux comportements à vérifier au
+ * lieu d'un.
  *
  * Protégée par un secret partagé. Sans `CRON_SECRET` posé, la route refuse
  * tout : une route d'envoi ouverte est une route d'envoi pour n'importe qui.
@@ -14,6 +19,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { relancerImpayes } from '@/lib/relances';
+import { genererLoyersManquants } from '@/lib/generation';
+import { envoyerPointDuJour } from '@/lib/point-loyers';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,8 +44,14 @@ async function executer(requete: NextRequest) {
     auth: { persistSession: false },
   });
 
-  const bilan = await relancerImpayes(sanity);
-  return NextResponse.json(bilan, { status: bilan.ok ? 200 : 500 });
+  // Chaque étape rend son bilan ; l'échec de l'une n'empêche pas les suivantes.
+  // Sans génération, les relances et le point portent sur ce qui existe déjà.
+  const generation = await genererLoyersManquants(sanity);
+  const relances = await relancerImpayes(sanity);
+  const point = await envoyerPointDuJour(sanity, relances);
+
+  const ok = generation.ok && relances.ok;
+  return NextResponse.json({ ok, generation, relances, point }, { status: ok ? 200 : 500 });
 }
 
 export const GET = executer;

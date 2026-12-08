@@ -79,6 +79,8 @@
   --hors-fond: #f4f4f6;
   --erreur: #d70015;
   --erreur-fond: #fde7e9;
+  /* Retard de paiement important : un rouge plus sombre, en aplat. */
+  --grave: #8a0012;
 
   /* Matériau translucide de la couche flottante. */
   --materiau: rgba(246, 246, 248, 0.72);
@@ -157,6 +159,7 @@
     --hors-fond: #1c1c1e;
     --erreur: #ff6961;
     --erreur-fond: rgba(255, 69, 58, 0.16);
+    --grave: #d70015;
 
     --materiau: rgba(28, 28, 30, 0.72);
     --materiau-fort: rgba(28, 28, 30, 0.86);
@@ -2342,4 +2345,231 @@ a.pastille:hover {
   .rangee-fin-pile {
     align-items: flex-end;
   }
+}
+
+/* ── Suivi des paiements ────────────────────────────────────────────────────
+   Cinq états, du pire au meilleur. La couleur ne porte jamais l'information
+   seule : chaque pastille a son icône et son libellé. */
+
+.paiement-grave {
+  background: var(--grave);
+  color: #ffffff;
+}
+.paiement-retard {
+  background: var(--erreur-fond);
+  color: var(--erreur);
+}
+.paiement-proche {
+  background: var(--bientot-fond);
+  color: var(--bientot-texte);
+}
+.paiement-a-jour {
+  background: var(--libre-fond);
+  color: var(--libre-texte);
+}
+.paiement-neutre {
+  background: var(--hors-fond);
+  color: var(--hors-texte);
+}
+
+.pastille-paiement::before {
+  display: none;
+}
+
+.pastille-paiement {
+  padding-left: 8px;
+}
+
+.pastille-paiement i {
+  font-size: 14px;
+}
+
+/* Liseré à gauche d'une rangée : l'état de paiement se lit en parcourant la liste. */
+.rangee[data-paiement] {
+  box-shadow: inset 3px 0 0 var(--lisere, transparent);
+}
+.rangee[data-paiement='retard_grave'] {
+  --lisere: var(--grave);
+}
+.rangee[data-paiement='retard'] {
+  --lisere: var(--erreur);
+}
+.rangee[data-paiement='proche'] {
+  --lisere: var(--bientot);
+}
+.rangee[data-paiement='a_jour'] {
+  --lisere: var(--libre);
+}
+
+.rangee-paiement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+}
+
+/* Marque sur la porte d'un box occupé dont le loyer pose question. */
+.porte-paiement {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.porte-paiement.paiement-retard {
+  background: var(--erreur);
+  color: #ffffff;
+}
+.porte-paiement.paiement-proche {
+  background: var(--bientot);
+  color: #3d2200;
+}
+.porte-grande .porte-paiement {
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+  top: 10px;
+  right: 10px;
+}
+
+.legende-marque {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+}
+
+/* Bandeau des paiements, sur l'écran de disponibilité. */
+.chiffre-alerte .chiffre-valeur {
+  color: var(--couleur-chiffre, var(--texte));
+}
+
+/* Pastille de compte sur une rubrique : les clients en retard. */
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--erreur);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav a[aria-current='page'] .nav-badge {
+  background: #ffffff;
+  color: var(--erreur);
+}
+
+.onglet-icone {
+  position: relative;
+  display: inline-flex;
+}
+
+.onglet-icone .nav-badge {
+  position: absolute;
+  top: -4px;
+  left: 16px;
+  margin: 0;
+  min-width: 18px;
+  height: 18px;
+  line-height: 18px;
+  padding: 0 5px;
+  font-size: 0.6875rem;
+  box-shadow: 0 0 0 2px var(--materiau-fort);
+}
+
+/* Tranches reçues sur un loyer. */
+.tranches {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+}
+
+.tranches li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.tranche-confirmation {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jauge-reglement {
+  display: inline-block;
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--remplissage);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.jauge-reglement > span {
+  display: block;
+  height: 100%;
+  background: var(--libre);
+}
+
+.filtre-actif {
+  margin: -12px 0 20px;
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.legende-marque.paiement-retard {
+  background: var(--erreur);
+  color: #ffffff;
+}
+.legende-marque.paiement-proche {
+  background: var(--bientot);
+  color: #3d2200;
+}
+
+.chiffre-alerte .chiffre-tete i {
+  font-size: 15px;
+}
+
+.fait-paiement {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.section + .barre-outils {
+  margin-top: 28px;
+}
+
+.porte-paiement i,
+.legende-marque i {
+  font-weight: 700;
+  -webkit-text-stroke: 0.6px currentColor;
+}
+
+.section + .depliant {
+  margin-top: 28px;
 }

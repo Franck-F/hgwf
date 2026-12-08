@@ -5,6 +5,10 @@
  * box ? », « et pour le mois prochain ? » — doit se lire sans cliquer, pour
  * aujourd'hui comme pour n'importe quelle date. Les états viennent des dates
  * des contrats (lib/disponibilite.ts), pas d'un statut cliqué à la main.
+ *
+ * Les paiements s'affichent en tête (combien de clients en retard, combien
+ * d'échéances proches) et sur les portes du plan : un box occupé dont le loyer
+ * est en retard porte une marque rouge, une échéance proche une marque orange.
  */
 import Link from 'next/link';
 import Cadre from '@/composants/Cadre';
@@ -15,6 +19,9 @@ import { JOURS_RESERVE, ajouterJours, ecartJours, type EtatBox } from '@/lib/dis
 import { ETATS, ORDRE_ETATS, estEtat } from '@/lib/etats';
 import { aujourdhuiIso } from '@/lib/echeances';
 import { dateCourte, dateLongue, delaiRelatif, euros, pluriel } from '@/lib/charte';
+import { serveur } from '@/lib/supabase-serveur';
+import { chargerLoyers, suivisDuParc } from '@/lib/suivi';
+import { ORDRE_PAIEMENTS, PAIEMENTS, phrasePaiement, type EtatPaiement } from '@/lib/paiement';
 
 export const dynamic = 'force-dynamic';
 
@@ -118,6 +125,26 @@ export default async function Disponibilite({
     );
   }
 
+  const { loyers: loyersDus } = await chargerLoyers(await serveur());
+  const { parContrat, parClient } = suivisDuParc(parc, loyersDus, aujourdhui);
+
+  // Paiements : par client, à la date du jour (le paiement n'a pas de « date
+  // affichée » — on doit ce qu'on doit aujourd'hui).
+  const clientsParEtat = Object.fromEntries(ORDRE_PAIEMENTS.map((e) => [e, 0])) as Record<EtatPaiement, number>;
+  let retardCents = 0;
+  let procheCents = 0;
+  for (const s of parClient.values()) {
+    clientsParEtat[s.etat] += 1;
+    retardCents += s.retardCents;
+    if (s.etat === 'proche') procheCents += s.procheCents;
+  }
+  const suiviActif = clientsParEtat.a_jour + clientsParEtat.proche + clientsParEtat.retard + clientsParEtat.retard_grave > 0;
+  const paiementDuBox = (b: BoxDispo) => {
+    if (date !== aujourdhui || !b.dispo.enCours) return undefined;
+    const s = parContrat.get(b.dispo.enCours.id);
+    return s ? { etat: s.etat, phrase: phrasePaiement(s, aujourdhui) } : undefined;
+  };
+
   const tous = etatDuParc(parc, date);
   const dansLaTaille = tailleFiltre ? tous.filter((b) => b.categorie_id === tailleFiltre) : tous;
   const visibles = etatFiltre ? dansLaTaille.filter((b) => b.dispo.etat === etatFiltre) : dansLaTaille;
@@ -183,6 +210,54 @@ export default async function Disponibilite({
           </Link>
         </div>
       </header>
+
+      {suiviActif ? (
+        <section className="section" aria-labelledby="titre-paiements">
+          <div className="section-entete">
+            <h2 className="section-titre" id="titre-paiements">
+              Paiements des clients
+            </h2>
+            <Link className="bouton-texte" href="/echeances">
+              Voir les loyers
+            </Link>
+          </div>
+          <div className="chiffres">
+            {(['retard_grave', 'retard', 'proche', 'a_jour'] as const)
+              .filter((e) => e !== 'retard_grave' || clientsParEtat.retard_grave > 0)
+              .map((e) => {
+                const n = clientsParEtat[e];
+                const probleme = e !== 'a_jour' && n > 0;
+                const detail =
+                  e === 'a_jour'
+                    ? 'rien d’échu impayé'
+                    : e === 'proche'
+                      ? n
+                        ? `${euros(procheCents)} à régler sous 7 jours`
+                        : 'aucune échéance sous 7 jours'
+                      : e === 'retard'
+                        ? n || clientsParEtat.retard_grave
+                          ? `${euros(retardCents)} échus impayés au total`
+                          : 'aucun loyer échu impayé'
+                        : 'impayé depuis plus de 30 jours';
+                return (
+                  <Link
+                    key={e}
+                    className="chiffre chiffre-alerte"
+                    href={`/clients?paiement=${e}`}
+                    style={probleme ? ({ '--couleur-chiffre': PAIEMENTS[e].couleur } as React.CSSProperties) : undefined}
+                  >
+                    <span className="chiffre-tete">
+                      <i className={`ph-fill ${PAIEMENTS[e].icone}`} style={{ color: PAIEMENTS[e].couleur }} aria-hidden="true" />
+                      {PAIEMENTS[e].pluriel}
+                    </span>
+                    <span className="chiffre-valeur">{pluriel(n, 'client')}</span>
+                    <span className="chiffre-detail">{detail}</span>
+                  </Link>
+                );
+              })}
+          </div>
+        </section>
+      ) : null}
 
       <div className="barre-outils">
         <nav className="segments" aria-label="Date affichée">
@@ -289,6 +364,22 @@ export default async function Disponibilite({
                 {ETATS[e].libelle}
               </li>
             ))}
+            {date === aujourdhui && suiviActif ? (
+              <>
+                <li>
+                  <span className="legende-marque paiement-retard porte-paiement-legende" aria-hidden="true">
+                    <i className="ph ph-exclamation-mark" />
+                  </span>
+                  Loyer en retard
+                </li>
+                <li>
+                  <span className="legende-marque paiement-proche porte-paiement-legende" aria-hidden="true">
+                    <i className="ph ph-clock" />
+                  </span>
+                  Échéance sous 7 jours
+                </li>
+              </>
+            ) : null}
           </ul>
         ) : (
           <ul className="legende" aria-label="Légende">
@@ -336,7 +427,7 @@ export default async function Disponibilite({
                   </h3>
                   <div className="plan">
                     {z.box.map((b) => (
-                      <Porte key={b.id} box={b} date={date} aujourdhui={aujourdhui} />
+                      <Porte key={b.id} box={b} date={date} aujourdhui={aujourdhui} paiement={paiementDuBox(b)} />
                     ))}
                   </div>
                 </div>

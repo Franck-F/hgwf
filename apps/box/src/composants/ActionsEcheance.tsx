@@ -9,7 +9,7 @@
  */
 import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
-import { annulerEcheance, marquerPayee } from '@/app/echeances/actions';
+import { annulerEcheance, marquerPayee, retirerTranche } from '@/app/echeances/actions';
 import { aujourdhuiIso } from '@/lib/echeances';
 
 function Soumettre({ libelle, classe = 'bouton bouton-petit' }: { libelle: string; classe?: string }) {
@@ -29,11 +29,26 @@ function Fait({ texte }: { texte: string }) {
   );
 }
 
-export function EncaisserEcheance({ echeanceId }: { echeanceId: string }) {
+/** « 79,00 » : le format que l'on retape au clavier, sans symbole. */
+function saisieEuros(cents: number): string {
+  return (cents / 100).toFixed(2).replace('.', ',');
+}
+
+export function EncaisserEcheance({
+  echeanceId,
+  resteCents,
+  tranchesActives,
+}: {
+  echeanceId: string;
+  /** Reste à régler : montant proposé par défaut. */
+  resteCents: number;
+  /** Faux tant que la base n'accepte pas les tranches : règlement en totalité seulement. */
+  tranchesActives: boolean;
+}) {
   const [ouvert, setOuvert] = useState(false);
   const [resultat, agir] = useActionState(marquerPayee, null);
 
-  if (resultat?.ok) return <Fait texte="Encaissé" />;
+  if (resultat?.ok) return <Fait texte={resultat.message ?? 'Encaissé'} />;
 
   if (!ouvert) {
     return (
@@ -47,9 +62,22 @@ export function EncaisserEcheance({ echeanceId }: { echeanceId: string }) {
     <form action={agir} className="sortie-formulaire">
       <input type="hidden" name="echeance_id" value={echeanceId} />
       <div className="grille-champs">
+        {tranchesActives ? (
+          <label>
+            <span className="etiquette">Montant reçu (€)</span>
+            <input
+              className="champ"
+              name="montant"
+              inputMode="decimal"
+              required
+              defaultValue={saisieEuros(resteCents)}
+              aria-describedby={`aide-montant-${echeanceId}`}
+            />
+          </label>
+        ) : null}
         <label>
           <span className="etiquette">Payé le</span>
-          <input className="champ" type="date" name="paye_le" required defaultValue={aujourdhuiIso()} />
+          <input className="champ" type="date" name="paye_le" required defaultValue={aujourdhuiIso()} max={aujourdhuiIso()} />
         </label>
         <label>
           <span className="etiquette">Moyen de paiement</span>
@@ -63,8 +91,14 @@ export function EncaisserEcheance({ echeanceId }: { echeanceId: string }) {
           </select>
         </label>
       </div>
+      {tranchesActives ? (
+        <p className="aide" id={`aide-montant-${echeanceId}`}>
+          Reste à régler : {saisieEuros(resteCents)} €. Un montant plus petit enregistre une tranche ; le loyer reste dû
+          pour la différence.
+        </p>
+      ) : null}
       <div className="barre-actions">
-        <Soumettre libelle="Confirmer l’encaissement" />
+        <Soumettre libelle="Enregistrer le règlement" />
         <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setOuvert(false)}>
           Annuler
         </button>
@@ -74,6 +108,42 @@ export function EncaisserEcheance({ echeanceId }: { echeanceId: string }) {
           </span>
         ) : null}
       </div>
+    </form>
+  );
+}
+
+/** Retirer une tranche saisie par erreur : deux temps, comme toute suppression. */
+export function RetirerTranche({ trancheId, libelle }: { trancheId: string; libelle: string }) {
+  const [confirme, setConfirme] = useState(false);
+  const [resultat, agir] = useActionState(retirerTranche, null);
+
+  if (resultat?.ok) return <Fait texte="Tranche retirée" />;
+
+  if (!confirme) {
+    return (
+      <button
+        type="button"
+        className="bouton-texte bouton-texte-discret"
+        onClick={() => setConfirme(true)}
+        aria-label={`Retirer la tranche ${libelle}`}
+      >
+        Retirer
+      </button>
+    );
+  }
+
+  return (
+    <form action={agir} className="tranche-confirmation">
+      <input type="hidden" name="tranche_id" value={trancheId} />
+      <Soumettre libelle={`Retirer ${libelle}`} classe="bouton bouton-destructif bouton-petit" />
+      <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setConfirme(false)}>
+        Garder
+      </button>
+      {resultat && !resultat.ok ? (
+        <span role="alert" className="retour retour-erreur">
+          {resultat.erreur}
+        </span>
+      ) : null}
     </form>
   );
 }

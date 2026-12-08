@@ -14,6 +14,9 @@ import { ETATS, SITUATIONS, etatCourt, phraseEtat, situationContrat } from '@/li
 import { aujourdhuiIso } from '@/lib/echeances';
 import { serveur } from '@/lib/supabase-serveur';
 import { dateCourte, dateMoyenne, euros } from '@/lib/charte';
+import { chargerLoyers, suivisDuParc } from '@/lib/suivi';
+import { PAIEMENTS, phrasePaiement } from '@/lib/paiement';
+import PastillePaiement from '@/composants/PastillePaiement';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +56,8 @@ export default async function FicheBox({
     .order('survenu_le', { ascending: false })
     .limit(30);
   const mouvements = (journal ?? []) as Mouvement[];
+  const { loyers } = await chargerLoyers(client);
+  const { parContrat } = suivisDuParc(parc, loyers, aujourdhui);
 
   const { dispo } = box;
   const etat = ETATS[dispo.etat];
@@ -61,6 +66,9 @@ export default async function FicheBox({
   const prochain = contratParId(box.contrats, dispo.prochain?.id);
   const libreDes = premierJourLibre(box.contrats, date);
   const contrats = [...box.contrats].sort((a, b) => (a.debut < b.debut ? 1 : -1));
+  // Le paiement se lit au jour d'aujourd'hui, quelle que soit la date affichée.
+  const occupantDuJour = contratParId(box.contrats, etatDuParc(parc, aujourdhui).find((b) => b.id === id)?.dispo.enCours?.id);
+  const paiement = occupantDuJour ? parContrat.get(occupantDuJour.id) : undefined;
 
   const lienLouer = `/contrats/nouveau?box=${box.id}${libreDes && libreDes !== aujourdhui ? `&debut=${libreDes}` : ''}`;
   const retour = date === aujourdhui ? '/' : `/?date=${date}`;
@@ -94,6 +102,11 @@ export default async function FicheBox({
 
       <section className="carte fiche-etat" aria-label="État">
         <div className={`porte porte-grande etat-${dispo.etat}`} aria-hidden="true">
+          {paiement && (paiement.etat === 'retard' || paiement.etat === 'retard_grave' || paiement.etat === 'proche') ? (
+            <span className={`porte-paiement ${PAIEMENTS[paiement.etat].classe}`}>
+              <i className={`ph ${paiement.etat === 'proche' ? 'ph-clock' : 'ph-exclamation-mark'}`} />
+            </span>
+          ) : null}
           <span className="porte-rideau" />
           <span className="porte-corps">
             <span className="porte-code">{box.code}</span>
@@ -124,6 +137,16 @@ export default async function FicheBox({
                 )}
               </dd>
             </div>
+            {paiement && occupantDuJour ? (
+              <div>
+                <dt>Paiement</dt>
+                <dd className="fait-paiement">
+                  <PastillePaiement etat={paiement.etat} />
+                  <span className="fait-texte">{phrasePaiement(paiement, aujourdhui)}</span>
+                  <Link href={`/echeances?voir=tous&client=${occupantDuJour.client_id}`}>Voir ses loyers</Link>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>Loyer {enCours ? 'en cours' : 'au tarif'}</dt>
               <dd>{euros(enCours ? enCours.loyer_mensuel_cents : box.tarif_cents)} / mois</dd>
@@ -172,9 +195,12 @@ export default async function FicheBox({
               <li className="liste-vide">Jamais loué pour l’instant.</li>
             ) : (
               contrats.map((c) => {
-                const s = SITUATIONS[situationContrat(c, aujourdhui)];
+                const situation = situationContrat(c, aujourdhui);
+                const s = SITUATIONS[situation];
+                const p = parContrat.get(c.id);
+                const montrer = p && p.etat !== 'sans_loyer' && !(situation === 'termine' && p.etat === 'a_jour');
                 return (
-                  <li className="rangee" key={c.id}>
+                  <li className="rangee" key={c.id} data-paiement={montrer ? p.etat : undefined}>
                     <span>
                       <span className="rangee-titre">{c.client_nom}</span>
                       <span className="rangee-detail">
@@ -182,8 +208,9 @@ export default async function FicheBox({
                         {euros(c.loyer_mensuel_cents)} / mois
                       </span>
                     </span>
-                    <span className="rangee-fin">
+                    <span className="rangee-fin rangee-fin-pile">
                       <span className={`pastille ${s.classe}`}>{s.libelle}</span>
+                      {montrer ? <PastillePaiement etat={p.etat} mini /> : null}
                     </span>
                   </li>
                 );
