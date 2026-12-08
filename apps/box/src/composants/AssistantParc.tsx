@@ -68,13 +68,7 @@ export default function AssistantParc({ disponible }: { disponible: boolean }) {
         <span className="depliant-icone" aria-hidden="true">
           <i className="ph-fill ph-sparkle" />
         </span>
-        <span>
-          Décrire le parc en une phrase
-          <span className="depliant-note">
-            Écrivez votre entrepôt comme au téléphone ; l’IA prépare les tailles, tarifs et box. Rien n’est
-            enregistré sans votre validation.
-          </span>
-        </span>
+        <span>Décrire le parc en une phrase</span>
         <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
       </summary>
       <div className="depliant-corps">
@@ -216,9 +210,6 @@ export default function AssistantParc({ disponible }: { disponible: boolean }) {
               <button type="button" className="bouton-discret" onClick={() => setBrouillon(null)}>
                 Abandonner
               </button>
-              <span className="aide" style={{ marginTop: 0 }}>
-                Un code déjà utilisé sera sauté, jamais écrasé.
-              </span>
             </div>
           </form>
         </div>

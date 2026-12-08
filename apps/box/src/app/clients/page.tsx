@@ -109,13 +109,6 @@ export default async function Clients({
     const t = q.toString();
     return t ? `/clients?${t}` : '/clients';
   };
-  const DETAIL_PAIEMENT: Record<EtatPaiement, (n: number, cents: number) => string> = {
-    retard_grave: (_n, cents) => (cents ? `${euros(cents)} dus depuis plus de 30 j` : 'plus de 30 jours'),
-    retard: (_n, cents) => (cents ? `${euros(cents)} échus impayés` : 'loyer échu impayé'),
-    proche: (_n, cents) => (cents ? `${euros(cents)} à régler sous 7 j` : 'échéance sous 7 jours'),
-    a_jour: () => 'rien d’échu impayé',
-    sans_loyer: () => 'aucun box en cours',
-  };
 
   const avecContrat = clients.filter((c) => suivis.has(c.id)).length;
   const societes = clients.filter((c) => c.type === 'societe').length;
@@ -153,7 +146,7 @@ export default async function Clients({
                     {PAIEMENTS[e].pluriel}
                   </span>
                   <span className="chiffre-valeur">{compteParEtat[e]}</span>
-                  <span className="chiffre-detail">{DETAIL_PAIEMENT[e](compteParEtat[e], resteParEtat[e])}</span>
+                  {resteParEtat[e] ? <span className="chiffre-detail">{euros(resteParEtat[e])}</span> : null}
                 </Link>
               );
             })}
@@ -168,7 +161,6 @@ export default async function Clients({
           </span>
           <span>
             Nouveau client
-            <span className="depliant-note">Une société doit porter une raison sociale ; son SIRET servira à facturer.</span>
           </span>
           <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
         </summary>
@@ -188,20 +180,14 @@ export default async function Clients({
                 ],
               },
               { nom: 'nom', libelle: 'Nom et prénom', obligatoire: true, colonnes: 2 },
-              { nom: 'raison_sociale', libelle: 'Raison sociale', aide: 'Sociétés uniquement' },
+              { nom: 'raison_sociale', libelle: 'Raison sociale' },
               { nom: 'siret', libelle: 'SIRET', aide: '14 chiffres' },
               { nom: 'email', libelle: 'E-mail', colonnes: 2 },
               { nom: 'telephone', libelle: 'Téléphone' },
-              {
-                nom: 'adresse',
-                libelle: 'Adresse',
-                type: 'adresse',
-                colonnes: 2,
-                aide: 'Tapez le début, choisissez dans la liste.',
-              },
+              { nom: 'adresse', libelle: 'Adresse', type: 'adresse', colonnes: 2 },
               { nom: 'code_postal', libelle: 'Code postal' },
               { nom: 'ville', libelle: 'Ville' },
-              { nom: 'note', libelle: 'Note interne', colonnes: 2, aide: 'Jamais visible du client.' },
+              { nom: 'note', libelle: 'Note interne', colonnes: 2 },
             ]}
           />
         </div>
@@ -241,10 +227,6 @@ export default async function Clients({
           <div className="vide">
             <i className="ph ph-users vide-icone" aria-hidden="true" />
             <h3 className="vide-titre">Aucun client</h3>
-            <p className="vide-texte">
-              Créez une fiche avec « Nouveau client » ci-dessus, ou collez un fichier existant dans la saisie en texte
-              libre.
-            </p>
           </div>
         ) : (
           <ul className="liste">
@@ -300,7 +282,7 @@ export default async function Clients({
                         {paiement && etat !== 'sans_loyer' ? (
                           <span className="rangee-paiement">
                             <PastillePaiement etat={etat} mini />
-                            <span>{phrasePaiement(paiement, aujourdhui)}</span>
+                            {phrasePaiement(paiement) ? <span>{phrasePaiement(paiement)}</span> : null}
                             <Link href={`/echeances?voir=tous&client=${c.id}`}>Ses loyers</Link>
                           </span>
                         ) : null}

@@ -95,16 +95,12 @@ export default async function Parametrage() {
       <header className="entete-page">
         <div>
           <h1 className="titre-page">Parc</h1>
-          <p className="sous-titre">
-            Locaux, tailles, tarifs et box, à déclarer dans cet ordre. Qui occupe quoi se lit dans{' '}
-            <Link href="/">Disponibilité</Link>.
-          </p>
         </div>
       </header>
 
       <AssistantParc disponible={geminiConfigure()} />
 
-      <Section numero={1} titre="Locaux" note="Un second local pourra s’ajouter plus tard : la structure le prévoit.">
+      <Section numero={1} titre="Locaux">
         <ul className="liste">
           {lesSites.length === 0 ? (
             <li className="liste-vide">Aucun local déclaré.</li>
@@ -131,7 +127,6 @@ export default async function Parametrage() {
                 type: 'adresse',
                 obligatoire: true,
                 colonnes: 2,
-                aide: 'Tapez le début, choisissez dans la liste : code postal et ville se remplissent seuls.',
               },
               { nom: 'code_postal', libelle: 'Code postal' },
               { nom: 'ville', libelle: 'Ville' },
@@ -141,11 +136,7 @@ export default async function Parametrage() {
         </Ajout>
       </Section>
 
-      <Section
-        numero={2}
-        titre="Tailles et tarifs"
-        note="Une ligne par taille vendue. C’est la taille qui porte le loyer, jamais le box lui-même."
-      >
+      <Section numero={2} titre="Tailles et tarifs">
         <ul className="liste">
           {lesCategories.length === 0 ? (
             <li className="liste-vide">Aucune taille déclarée.</li>
@@ -182,8 +173,7 @@ export default async function Parametrage() {
         </ul>
         {sansTarif.length > 0 ? (
           <p className="aide">
-            {sansTarif.map((c) => c.nom).join(', ')} : sans tarif, le loyer devra être saisi à la main à chaque
-            contrat.
+            Sans tarif : {sansTarif.map((c) => c.nom).join(', ')}.
           </p>
         ) : null}
 
@@ -203,7 +193,6 @@ export default async function Parametrage() {
         {lesCategories.length > 0 ? (
           <Ajout
             titre="Changer un tarif"
-            note="L’ancien prix est clôturé la veille et conservé : les contrats déjà signés gardent le leur."
             ouvert={sansTarif.length > 0}
           >
             <FormulaireAction
@@ -239,11 +228,7 @@ export default async function Parametrage() {
         ) : null}
       </Section>
 
-      <Section
-        numero={3}
-        titre="Box"
-        note="Le code est celui écrit sur la porte : c’est la référence que le client donne au téléphone."
-      >
+      <Section numero={3} titre="Box">
         <ul className="liste">
           {lesZones.length === 0 ? (
             <li className="liste-vide">Aucun box déclaré.</li>
@@ -273,7 +258,6 @@ export default async function Parametrage() {
         ) : (
           <Ajout
             titre="Ajouter une série de box"
-            note="Un préfixe et une plage de numéros suffisent : A- de 1 à 12 crée A-01 à A-12."
             ouvert={lesBox.length === 0}
           >
             <FormulaireAction
@@ -300,12 +284,10 @@ export default async function Parametrage() {
 function Section({
   numero,
   titre,
-  note,
   children,
 }: {
   numero: number;
   titre: string;
-  note: string;
   children: React.ReactNode;
 }) {
   const id = `section-${numero}`;
@@ -316,7 +298,6 @@ function Section({
           <span className="parcours-numero">{numero}</span>
           {titre}
         </h2>
-        <p className="section-note">{note}</p>
       </div>
       {children}
     </section>
@@ -325,12 +306,10 @@ function Section({
 
 function Ajout({
   titre,
-  note,
   ouvert,
   children,
 }: {
   titre: string;
-  note?: string;
   ouvert: boolean;
   children: React.ReactNode;
 }) {
@@ -340,10 +319,7 @@ function Ajout({
         <span className="depliant-icone depliant-icone-douce" aria-hidden="true">
           <i className="ph ph-plus" />
         </span>
-        <span>
-          {titre}
-          {note ? <span className="depliant-note">{note}</span> : null}
-        </span>
+        <span>{titre}</span>
         <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
       </summary>
       <div className="depliant-corps">{children}</div>

@@ -20,7 +20,6 @@ import {
 } from '@/composants/ActionsEcheance';
 import { genererEcheances } from './actions';
 import { lancerRelances } from './relance';
-import { DELAI_DE_GRACE } from '@/lib/relances';
 import { dateCourte, euros } from '@/lib/charte';
 import { aujourdhuiIso, libellePeriode } from '@/lib/echeances';
 import { nomClient } from '@/lib/parc';
@@ -171,10 +170,6 @@ export default async function Echeances({
       <header className="entete-page">
         <div>
           <h1 className="titre-page">Loyers</h1>
-          <p className="sous-titre">
-            Dus d’avance, au mois ; au prorata quand un contrat commence ou se termine en cours de mois. Ce sont des
-            loyers internes, pas des factures.
-          </p>
         </div>
       </header>
 
@@ -210,7 +205,7 @@ export default async function Echeances({
               {euros(reste(proches))}
             </span>
             <span className="chiffre-detail">
-              {proches.length} loyer{proches.length > 1 ? 's' : ''} à échéance proche
+              {proches.length} loyer{proches.length > 1 ? 's' : ''}
             </span>
           </div>
           <div className="chiffre">
@@ -236,21 +231,10 @@ export default async function Echeances({
         </div>
       </section>
 
-      <section className="section carte" aria-labelledby="titre-mois">
-        <h2 className="carte-titre" id="titre-mois">
-          Chaque mois
-        </h2>
-        <p className="section-note">
-          Générez les loyers manquants de tous les contrats jusqu’à la fin du mois (relancer deux fois ne crée rien
-          en double), puis relancez les retards : un e-mail par loyer, {DELAI_DE_GRACE} jours après la fin de période,
-          une seule fois. Les deux se font aussi d’eux-mêmes chaque matin, et l’équipe reçoit un point des retards
-          quand il y a du nouveau. Un loyer peut se régler en une ou plusieurs tranches.
-        </p>
-        <div className="barre-actions">
-          <GenererEcheances action={genererEcheances} />
-          <LancerRelances action={lancerRelances} nombreEnRetard={aRelancer} />
-        </div>
-      </section>
+      <div className="section barre-actions">
+        <GenererEcheances action={genererEcheances} />
+        <LancerRelances action={lancerRelances} nombreEnRetard={aRelancer} />
+      </div>
 
       <section className="section" aria-labelledby="titre-loyers">
         <div className="section-entete">
@@ -274,17 +258,13 @@ export default async function Echeances({
         {echeances.length === 0 ? (
           <div className="vide">
             <i className="ph ph-receipt vide-icone" aria-hidden="true" />
-            <h3 className="vide-titre">Aucun loyer calculé</h3>
-            <p className="vide-texte">
-              Les loyers se calculent à partir des <Link href="/contrats">contrats</Link>. Une fois un contrat créé,
-              utilisez « Générer les loyers manquants ».
-            </p>
+            <h3 className="vide-titre">Aucun loyer</h3>
           </div>
         ) : (
           <ul className="liste">
             {visibles.length === 0 ? (
               <li className="liste-vide">
-                {vue === 'a_traiter' ? 'Rien à traiter : tous les loyers échus sont encaissés.' : 'Aucun loyer ici.'}
+                {vue === 'a_traiter' ? 'Rien à traiter.' : 'Aucun loyer ici.'}
               </li>
             ) : (
               visibles.map(({ e, etat, tranches: recues, regle, reste: du }) => {

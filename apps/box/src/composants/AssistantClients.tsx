@@ -60,10 +60,7 @@ export default function AssistantClients({ disponible }: { disponible: boolean }
         <span className="depliant-icone" aria-hidden="true">
           <i className="ph-fill ph-sparkle" />
         </span>
-        <span>
-          Saisir en texte libre
-          <span className="depliant-note">Dictez un client ou collez un extrait de tableur. Rien n’est enregistré sans votre validation.</span>
-        </span>
+        <span>Saisir en texte libre</span>
         <i className="ph ph-caret-right chevron-depliant" aria-hidden="true" />
       </summary>
       <div className="depliant-corps">
@@ -197,9 +194,6 @@ export default function AssistantClients({ disponible }: { disponible: boolean }
               <button type="button" className="bouton-discret" onClick={() => setBrouillon(null)}>
                 Abandonner
               </button>
-              <span className="aide" style={{ marginTop: 0 }}>
-                Une adresse e-mail déjà connue est sautée, jamais dupliquée.
-              </span>
             </div>
           </form>
         </div>

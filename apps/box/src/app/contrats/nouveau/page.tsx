@@ -68,7 +68,6 @@ export default async function PageNouveauContrat({
       <header className="entete-page">
         <div>
           <h1 className="titre-page">Nouveau contrat</h1>
-          <p className="sous-titre">La date d’abord : seuls les box libres sur toute la période vous sont proposés.</p>
         </div>
       </header>
 

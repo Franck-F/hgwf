@@ -54,11 +54,6 @@ export default function BasculeMaintenance({
       <p className="carte-titre">
         {enMaintenance ? `Remettre le box ${code} en service ?` : `Mettre le box ${code} en maintenance ?`}
       </p>
-      <p className="aide">
-        {enMaintenance
-          ? 'Il redeviendra proposé à la location.'
-          : 'Il ne sera plus proposé à la location. Les contrats en cours ne changent pas.'}
-      </p>
       <label className="champ-groupe">
         <span className="etiquette">Motif (facultatif)</span>
         <input

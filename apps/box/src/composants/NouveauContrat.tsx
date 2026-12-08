@@ -169,17 +169,10 @@ export default function NouveauContrat({
                   aria-invalid={finIncoherente || undefined}
                   onChange={(e) => setFin(e.target.value)}
                 />
-                {finIncoherente ? (
-                  <span className="aide aide-erreur">La fin doit venir après l’entrée.</span>
-                ) : (
-                  <span className="aide">Le box redevient libre ce jour-là.</span>
-                )}
+                {finIncoherente ? <span className="aide aide-erreur">La fin doit venir après l’entrée.</span> : null}
               </label>
             ) : null}
           </div>
-          {debut < aujourdhui ? (
-            <p className="aide">Date passée : le contrat est saisi après coup, les loyers partent de cette date.</p>
-          ) : null}
         </div>
       </section>
 
@@ -342,16 +335,11 @@ export default function NouveauContrat({
                   setLoyerTouche(true);
                 }}
               />
-              <span className="aide">
-                {choisi?.tarif_cents != null
-                  ? `Tarif ${choisi.categorie_nom} : ${euros(choisi.tarif_cents)}. Modifiable pour un geste commercial.`
-                  : 'Repris du tarif de la taille choisie.'}
-              </span>
+              {choisi?.tarif_cents != null ? <span className="aide">Tarif : {euros(choisi.tarif_cents)}</span> : null}
             </label>
             <label>
               <span className="etiquette">Dépôt de garantie (€)</span>
               <input className="champ" name="depot" inputMode="decimal" placeholder="0" />
-              <span className="aide">Laisser vide si aucun.</span>
             </label>
             <label>
               <span className="etiquette">Préavis (jours)</span>

@@ -2454,43 +2454,175 @@ a.pastille:hover {
   color: var(--couleur-chiffre, var(--texte));
 }
 
-/* Pastille de compte sur une rubrique : les clients en retard. */
-.nav-badge {
-  margin-left: auto;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: var(--erreur);
-  color: #ffffff;
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 20px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+/* Cloche des alertes de paiement : barre latérale, ou en haut à droite sur téléphone. */
+.laterale-tete {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
 }
 
-.nav a[aria-current='page'] .nav-badge {
-  background: #ffffff;
+.cloche {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--teinte);
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.cloche:hover {
+  background: var(--remplissage);
+}
+
+.cloche:focus-visible {
+  outline: 2px solid var(--teinte-lien);
+  outline-offset: 2px;
+}
+
+.cloche-compte {
+  position: absolute;
+  top: 1px;
+  right: -1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--erreur);
+  color: #ffffff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--materiau-fort);
+}
+
+.cloche-compte-proche {
+  background: var(--bientot-texte);
+}
+
+.cloche-panneau {
+  position: fixed;
+  inset: 16px auto auto calc(var(--largeur-laterale) - 12px);
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(70dvh, 560px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 14px 8px 8px;
+  border: 0.5px solid var(--separateur);
+  border-radius: var(--r-carte);
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: var(--ombre-flottante);
+}
+
+.cloche-titre {
+  padding: 0 10px 8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.cloche-vide {
+  padding: 4px 10px 8px;
+  color: var(--texte-2);
+}
+
+.cloche-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cloche-liste a {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-controle);
+  color: var(--texte);
+}
+
+.cloche-liste a:hover {
+  text-decoration: none;
+  background: var(--remplissage);
+}
+
+.cloche-liste i {
+  grid-row: span 2;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.cloche-liste [data-etat='retard_grave'] i {
+  color: var(--grave);
+}
+
+.cloche-liste [data-etat='retard'] i {
   color: var(--erreur);
 }
 
-.onglet-icone {
-  position: relative;
-  display: inline-flex;
+.cloche-liste [data-etat='proche'] i {
+  color: var(--bientot-texte);
 }
 
-.onglet-icone .nav-badge {
-  position: absolute;
-  top: -4px;
-  left: 16px;
-  margin: 0;
-  min-width: 18px;
-  height: 18px;
-  line-height: 18px;
-  padding: 0 5px;
-  font-size: 0.6875rem;
-  box-shadow: 0 0 0 2px var(--materiau-fort);
+.cloche-nom {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cloche-texte {
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cloche-mobile {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .contenu {
+    position: relative;
+  }
+
+  .cloche-mobile {
+    display: block;
+    position: absolute;
+    top: 14px;
+    right: 10px;
+    z-index: 5;
+  }
+
+  .cloche-mobile .cloche {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
+
+  .cloche-mobile .cloche-compte {
+    top: 4px;
+    right: 2px;
+    box-shadow: 0 0 0 2px var(--fond);
+  }
+
+  .entete-page > :first-child,
+  .fil {
+    margin-right: 48px;
+  }
+
+  .cloche-panneau {
+    inset: 64px 12px auto 12px;
+    width: auto;
+  }
 }
 
 /* Tranches reçues sur un loyer. */

@@ -111,10 +111,6 @@ export default async function Contrats({
         <div className="vide">
           <i className="ph ph-file-text vide-icone" aria-hidden="true" />
           <h2 className="vide-titre">Aucun contrat</h2>
-          <p className="vide-texte">
-            Un contrat relie un client à un box pour une période. Commencez par la date d’entrée : seuls les box
-            libres à ce moment-là vous seront proposés.
-          </p>
           <Link className="bouton bouton-grand" href="/contrats/nouveau">
             Créer le premier contrat
           </Link>
@@ -150,7 +146,7 @@ export default async function Contrats({
                     {montrerPaiement ? (
                       <span className="rangee-paiement">
                         <PastillePaiement etat={paiement.etat} mini />
-                        <span>{phrasePaiement(paiement, aujourdhui)}</span>
+                        {phrasePaiement(paiement) ? <span>{phrasePaiement(paiement)}</span> : null}
                         <Link href={`/echeances?voir=tous&client=${c.client_id}`}>Loyers</Link>
                       </span>
                     ) : null}

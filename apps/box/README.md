@@ -259,37 +259,37 @@ L'état d'un client est le **pire** de ses loyers : avoir réglé décembre ne
 rattrape pas novembre. Les montants affichés sont toujours le **reste** à
 régler, tranches déduites.
 
-La couleur ne porte jamais l'information seule : icône et phrase la répètent.
-On la retrouve partout :
+La couleur ne porte jamais l'information seule : une icône et un libellé la
+répètent. La phrase à côté de la pastille reste courte (« 158 € · 38 j de
+retard · relancé le 5 déc. ») et n'apparaît que s'il y a quelque chose à faire.
+On retrouve l'état partout :
 
-- **Disponibilité** : bandeau « Paiements des clients » en tête, et une marque
-  ronde sur la porte d'un box occupé en retard (rouge) ou à échéance proche
-  (orange) ;
+- **Alertes** : une cloche, en haut de la barre latérale (en haut à droite sur
+  téléphone), sur chaque écran. Elle compte les clients en retard ou dus dans
+  les 7 jours et ouvre leur liste, le plus urgent d'abord ; chaque ligne mène
+  aux loyers du client. Calculée à chaque affichage (`chargerAlertes` dans
+  `src/lib/suivi.ts`), elle n'a rien à marquer comme lu : une alerte disparaît
+  quand le loyer est réglé ;
+- **Disponibilité** : une marque ronde sur la porte d'un box occupé en retard
+  (rouge) ou à échéance proche (orange) ;
 - **Clients** : compteurs qui filtrent la liste (`?paiement=retard`), liseré de
   couleur, phrase et lien vers les loyers du client ; les retards remontent en
   tête ;
 - **Contrats** et **fiche d'un box** : la même pastille, au niveau du contrat ;
 - **Loyers** : cinq états, filtre par client (`?client=`), tranches reçues avec
-  leur jauge ;
-- **Navigation** : la rubrique « Loyers » porte le nombre de clients en retard,
-  sur chaque écran.
+  leur jauge.
 
-### Tâche du matin et point à l'équipe
+L'équipe n'est pas prévenue par e-mail : les alertes vivent dans l'outil.
+
+### Tâche du matin
 
 `/api/relances`, appelée chaque jour à 7 h UTC (`vercel.json`) et protégée par
-`CRON_SECRET`, enchaîne trois étapes, dont aucune n'empêche les suivantes :
+`CRON_SECRET`, enchaîne deux étapes ; l'échec de la première n'empêche pas la
+seconde :
 
 1. **génère les loyers manquants** du mois — sans elle, un mois oublié ne
    laisserait aucun loyer à suivre et le client paraîtrait à jour à tort ;
-2. **relance les clients** en retard (règles ci-dessus) ;
-3. **envoie le point des loyers à l'équipe** (`EMAIL_INTERNE`) : clients en
-   retard avec montant, ancienneté, dernière relance et téléphone, puis
-   échéances des 7 jours, et un lien vers la liste filtrée.
-
-Le point ne part pas tous les jours : **le lundi** (point de la semaine), et les
-autres jours **seulement s'il y a du nouveau** — un loyer passé en retard ou en
-retard important, une échéance entrée dans la fenêtre des 7 jours, des relances
-envoyées ou en échec.
+2. **relance les clients** en retard (règles ci-dessus).
 
 Les boutons de l'écran Loyers (générer, relancer) appellent le même code.
 

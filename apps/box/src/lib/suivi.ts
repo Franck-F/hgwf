@@ -9,7 +9,16 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Parc } from './parc';
 import { situationContrat } from './etats';
-import { suiviPaiement, type LoyerPourSuivi, type SuiviPaiement } from './paiement';
+import { aujourdhuiIso } from './echeances';
+import { nomClient } from './parc';
+import {
+  JOURS_ALERTE,
+  alertes,
+  suiviPaiement,
+  type Alerte,
+  type LoyerPourSuivi,
+  type SuiviPaiement,
+} from './paiement';
 
 export type Tranche = {
   id: string;
@@ -26,14 +35,14 @@ export type Tranches = {
 };
 
 /**
- * Tranches reçues, par loyer. Tolérant : si la table n'existe pas encore, le
- * suivi continue sans elles plutôt que de faire tomber l'écran.
+ * Tranches reçues, par loyer (tous, ou seulement ceux de `ids`). Tolérant : si
+ * la table n'existe pas encore, le suivi continue sans elles plutôt que de
+ * faire tomber l'écran.
  */
-export async function chargerTranches(sanity: SupabaseClient): Promise<Tranches> {
-  const { data, error } = await sanity
-    .from('reglement')
-    .select('id, echeance_id, montant_cents, paye_le, moyen_paiement')
-    .order('paye_le');
+export async function chargerTranches(sanity: SupabaseClient, ids?: string[]): Promise<Tranches> {
+  let q = sanity.from('reglement').select('id, echeance_id, montant_cents, paye_le, moyen_paiement');
+  if (ids) q = q.in('echeance_id', ids);
+  const { data, error } = await q.order('paye_le');
   const parEcheance = new Map<string, Tranche[]>();
   if (error) return { disponible: false, parEcheance };
   for (const t of (data ?? []) as Tranche[]) {
@@ -104,4 +113,39 @@ export function suivisDuParc(parc: Parc, loyers: LoyerPourSuivi[], aujourdhui: s
   }
 
   return { parContrat, parClient };
+}
+
+type LoyerJoint = LoyerPourSuivi & {
+  contrat: { client_id: string; client: { nom: string; raison_sociale: string | null; type: string } | null } | null;
+};
+
+/**
+ * Les alertes de la cloche : les loyers impayés déjà échus ou dus dans la
+ * semaine, regroupés par client. Une lecture courte, faite à chaque écran.
+ */
+export async function chargerAlertes(sanity: SupabaseClient): Promise<Alerte[]> {
+  const aujourdhui = aujourdhuiIso();
+  const limite = new Date(`${aujourdhui}T00:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() + JOURS_ALERTE);
+
+  const { data, error } = await sanity
+    .from('echeance')
+    .select(
+      'id, contrat_id, periode_debut, periode_fin, montant_cents, statut, relance_envoyee_le, paye_le, contrat(client_id, client(nom, raison_sociale, type))',
+    )
+    .eq('statut', 'due')
+    .lte('periode_fin', limite.toISOString().slice(0, 10));
+  if (error || !data?.length) return [];
+
+  const lignes = data as unknown as LoyerJoint[];
+  const tranches = await chargerTranches(
+    sanity,
+    lignes.map((l) => l.id),
+  );
+  return alertes(
+    avecTranches(lignes, tranches)
+      .filter((l) => l.contrat)
+      .map((l) => ({ ...l, client_id: l.contrat!.client_id, client_nom: nomClient(l.contrat!.client) })),
+    aujourdhui,
+  );
 }

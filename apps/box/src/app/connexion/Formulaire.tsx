@@ -150,9 +150,7 @@ export default function FormulaireConnexion() {
         <div className="connexion-pied">
           {secoursOuvert ? (
             <>
-              <p className="aide">
-                Saisissez votre adresse ci-dessus, puis demandez un lien : il ouvre la session sans mot de passe.
-              </p>
+              <p className="aide">Saisissez votre adresse ci-dessus.</p>
               <button
                 type="button"
                 className="bouton bouton-gris"

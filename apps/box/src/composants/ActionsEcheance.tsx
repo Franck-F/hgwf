@@ -71,7 +71,6 @@ export function EncaisserEcheance({
               inputMode="decimal"
               required
               defaultValue={saisieEuros(resteCents)}
-              aria-describedby={`aide-montant-${echeanceId}`}
             />
           </label>
         ) : null}
@@ -91,12 +90,6 @@ export function EncaisserEcheance({
           </select>
         </label>
       </div>
-      {tranchesActives ? (
-        <p className="aide" id={`aide-montant-${echeanceId}`}>
-          Reste à régler : {saisieEuros(resteCents)} €. Un montant plus petit enregistre une tranche ; le loyer reste dû
-          pour la différence.
-        </p>
-      ) : null}
       <div className="barre-actions">
         <Soumettre libelle="Enregistrer le règlement" />
         <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setOuvert(false)}>
@@ -166,7 +159,7 @@ export function AnnulerEcheance({ echeanceId }: { echeanceId: string }) {
     <form action={agir} className="sortie-formulaire">
       <input type="hidden" name="echeance_id" value={echeanceId} />
       <label>
-        <span className="etiquette">Motif de l’annulation (obligatoire)</span>
+        <span className="etiquette">Motif</span>
         <input className="champ" name="motif" required maxLength={200} placeholder="Geste commercial, erreur de saisie…" />
       </label>
       <div className="barre-actions">
@@ -226,12 +219,8 @@ export function LancerRelances({
 
   return (
     <form action={agir} className="sortie-formulaire">
-      <p className="aide">
-        Un e-mail partira pour chaque loyer en retard jamais relancé ({nombreEnRetard}). Un e-mail envoyé ne se
-        rattrape pas.
-      </p>
       <div className="barre-actions">
-        <Soumettre libelle="Envoyer les relances" />
+        <Soumettre libelle={`Envoyer ${nombreEnRetard} e-mail${nombreEnRetard > 1 ? 's' : ''}`} />
         <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setConfirme(false)}>
           Annuler
         </button>

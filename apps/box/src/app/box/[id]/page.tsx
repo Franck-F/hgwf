@@ -86,7 +86,7 @@ export default async function FicheBox({
           <h1 className="titre-page">Box {box.code}</h1>
           <p className="sous-titre">
             {box.categorie_nom}
-            {box.tarif_cents !== null ? ` · ${euros(box.tarif_cents)} / mois au tarif en cours` : ' · aucun tarif fixé'}
+            {box.tarif_cents !== null ? ` · ${euros(box.tarif_cents)} / mois` : ' · sans tarif'}
           </p>
         </div>
         <div className="actions-page">
@@ -142,7 +142,7 @@ export default async function FicheBox({
                 <dt>Paiement</dt>
                 <dd className="fait-paiement">
                   <PastillePaiement etat={paiement.etat} />
-                  <span className="fait-texte">{phrasePaiement(paiement, aujourdhui)}</span>
+                  {phrasePaiement(paiement) ? <span className="fait-texte">{phrasePaiement(paiement)}</span> : null}
                   <Link href={`/echeances?voir=tous&client=${occupantDuJour.client_id}`}>Voir ses loyers</Link>
                 </dd>
               </div>
@@ -166,7 +166,6 @@ export default async function FicheBox({
           <h2 className="section-titre" id="titre-calendrier">
             Calendrier
           </h2>
-          <p className="section-note">Six mois à partir du mois dernier. Le vert, ce sont les jours libres.</p>
         </div>
         <Frise
           groupes={[

@@ -240,73 +240,71 @@ const euro = (cents: number) =>
 const date = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-const jours = (n: number) => `${n} jour${n > 1 ? 's' : ''}`;
-
 /**
- * La phrase qu'on dirait au téléphone, à côté de la couleur — qui ne porte
- * jamais l'information seule.
+ * Le détail en quelques mots, à côté de la pastille : seulement quand il y a
+ * quelque chose à faire. Un client à jour n'a besoin que de sa pastille.
  */
-export function phrasePaiement(s: SuiviPaiement, aujourdhui: string): string {
+export function phrasePaiement(s: SuiviPaiement): string {
   switch (s.etat) {
     case 'retard_grave':
-    case 'retard': {
-      const relance = s.derniereRelance
-        ? `relancé le ${date(s.derniereRelance)}`
-        : s.nonRelances
-          ? 'pas encore relancé'
-          : '';
+    case 'retard':
       return [
-        `${s.enRetard} loyer${s.enRetard > 1 ? 's' : ''} impayé${s.enRetard > 1 ? 's' : ''} · reste ${euro(s.retardCents)}`,
-        s.acomptesCents ? `${euro(s.acomptesCents)} déjà reçus` : '',
-        `échu depuis ${jours(s.joursRetardMax)}`,
-        relance,
+        euro(s.retardCents),
+        `${s.joursRetardMax} j de retard`,
+        s.derniereRelance ? `relancé le ${date(s.derniereRelance)}` : '',
       ]
         .filter(Boolean)
         .join(' · ');
-    }
-    case 'proche': {
-      const dans = s.prochaine ? ecart(aujourdhui, s.prochaine) : 0;
-      const quand = dans === 0 ? 'aujourd’hui' : dans === 1 ? 'demain' : `dans ${jours(dans)}`;
-      return `${euro(s.procheCents)} à régler avant le ${s.prochaine ? date(s.prochaine) : '—'} (${quand})${s.acomptesCents ? ` · ${euro(s.acomptesCents)} déjà reçus` : ''}`;
-    }
+    case 'proche':
+      return `${euro(s.procheCents)} avant le ${s.prochaine ? date(s.prochaine) : '—'}`;
     case 'a_jour':
-      return s.prochaine
-        ? `Rien d’échu impayé · ${s.acomptesCents ? `reste ${euro(s.prochaineCents)} (${euro(s.acomptesCents)} déjà reçus)` : `prochain loyer ${euro(s.prochaineCents)}`} avant le ${date(s.prochaine)}`
-        : s.dernierReglement
-          ? `Rien d’échu impayé · dernier règlement le ${date(s.dernierReglement)}`
-          : 'Rien d’échu impayé';
     case 'sans_loyer':
-      return 'Aucun contrat en cours, rien à régler';
+      return '';
   }
 }
+
+export type LoyerAvecClient = LoyerPourSuivi & {
+  client_id: string;
+  client_nom: string;
+};
+
+export type Alerte = {
+  clientId: string;
+  nom: string;
+  etat: Extract<EtatPaiement, 'retard_grave' | 'retard' | 'proche'>;
+  texte: string;
+};
 
 /**
- * Faut-il envoyer le point du jour à l'équipe ? Pas tous les jours : un
- * message quotidien qui ne dit rien finit filtré, et le jour où il dira
- * quelque chose, personne ne le lira.
- *
- * Il part le lundi (point de la semaine) et, les autres jours, seulement si
- * quelque chose a changé : un loyer vient de passer en retard ou en retard
- * important, une échéance entre dans la fenêtre d'alerte, ou des relances
- * viennent de partir vers des clients.
+ * Les alertes de l'outil : un client par ligne, le plus urgent d'abord. Elles
+ * se calculent à chaque affichage et disparaissent d'elles-mêmes quand le
+ * loyer est réglé — rien à marquer comme lu.
  */
-export function evenementsDuJour(
-  loyers: Pick<LoyerPourSuivi, 'statut' | 'periode_fin'>[],
-  aujourdhui: string,
-): { passesEnRetard: number; passesEnRetardGrave: number; entresEnAlerte: number } {
-  let passesEnRetard = 0;
-  let passesEnRetardGrave = 0;
-  let entresEnAlerte = 0;
-  for (const e of loyers) {
-    if (e.statut !== 'due') continue;
-    const d = ecart(e.periode_fin.slice(0, 10), aujourdhui);
-    if (d === 1) passesEnRetard += 1;
-    if (d === JOURS_RETARD_GRAVE + 1) passesEnRetardGrave += 1;
-    if (d === -JOURS_ALERTE) entresEnAlerte += 1;
+export function alertes(loyers: LoyerAvecClient[], aujourdhui: string): Alerte[] {
+  const parClient = new Map<string, { nom: string; loyers: LoyerPourSuivi[] }>();
+  for (const l of loyers) {
+    const g = parClient.get(l.client_id) ?? { nom: l.client_nom, loyers: [] };
+    g.loyers.push(l);
+    parClient.set(l.client_id, g);
   }
-  return { passesEnRetard, passesEnRetardGrave, entresEnAlerte };
-}
-
-export function estLundi(iso: string): boolean {
-  return new Date(versUtc(iso)).getUTCDay() === 1;
+  const liste: (Alerte & { poids: number })[] = [];
+  for (const [clientId, g] of parClient) {
+    const s = suiviPaiement(g.loyers, aujourdhui, true);
+    if (s.etat !== 'retard_grave' && s.etat !== 'retard' && s.etat !== 'proche') continue;
+    liste.push({
+      clientId,
+      nom: g.nom,
+      etat: s.etat,
+      texte: phrasePaiement(s),
+      poids: s.etat === 'proche' ? -(s.prochaine ? ecart(aujourdhui, s.prochaine) : 0) : s.joursRetardMax,
+    });
+  }
+  return liste
+    .sort(
+      (a, b) =>
+        ORDRE_PAIEMENTS.indexOf(a.etat) - ORDRE_PAIEMENTS.indexOf(b.etat) ||
+        b.poids - a.poids ||
+        a.nom.localeCompare(b.nom, 'fr'),
+    )
+    .map(({ poids: _poids, ...a }) => a);
 }

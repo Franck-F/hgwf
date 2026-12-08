@@ -69,7 +69,6 @@ export default function SortieContrat({
         </span>
         <input className="champ champ-compact" type="date" name="fin_effective" required min={debut} defaultValue={parDefaut} />
       </label>
-      <p className="aide">Le box redevient libre ce jour-là. Une date future est possible (préavis reçu).</p>
       <div className="barre-actions">
         <Bouton />
         <button type="button" className="bouton bouton-discret bouton-petit" onClick={() => setOuvert(false)}>

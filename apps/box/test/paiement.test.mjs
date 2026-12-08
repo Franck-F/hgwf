@@ -1,13 +1,12 @@
 // État de paiement : d'un loyer, puis d'un client (le pire de ses loyers),
-// et les déclencheurs du point quotidien envoyé à l'équipe.
+// et les alertes affichées dans l'outil.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   JOURS_ALERTE,
   JOURS_RETARD_GRAVE,
+  alertes,
   etatLoyer,
-  evenementsDuJour,
-  estLundi,
   phrasePaiement,
   resteDu,
   suiviPaiement,
@@ -112,31 +111,39 @@ test('à jour vs sans loyer : ce n’est pas la même chose', () => {
   assert.equal(suiviPaiement([loyer('2026-11-30')], AUJ, false).etat, 'retard');
 });
 
-test('les phrases redisent l’état en toutes lettres', () => {
+test('les phrases restent courtes, et vides quand rien n’est à faire', () => {
   const retard = suiviPaiement([loyer('2026-11-30')], AUJ, true);
-  assert.match(phrasePaiement(retard, AUJ), /^1 loyer impayé · reste 79,00\s€ · échu depuis 8 jours · pas encore relancé$/);
+  assert.match(phrasePaiement(retard), /^79,00\s€ · 8 j de retard$/);
+  const relance = suiviPaiement([loyer('2026-11-30', 'due', { relance_envoyee_le: '2026-12-05T07:00:00Z' })], AUJ, true);
+  assert.match(phrasePaiement(relance), /^79,00\s€ · 8 j de retard · relancé le 5 déc\.$/);
   const proche = suiviPaiement([loyer('2026-12-09')], AUJ, true);
-  assert.match(phrasePaiement(proche, AUJ), /à régler avant le 9 déc\. \(demain\)$/);
-  assert.equal(phrasePaiement(suiviPaiement([], AUJ, false), AUJ), 'Aucun contrat en cours, rien à régler');
+  assert.match(phrasePaiement(proche), /^79,00\s€ avant le 9 déc\.$/);
+  assert.equal(phrasePaiement(suiviPaiement([loyer('2026-11-30', 'payee')], AUJ, true)), '');
+  assert.equal(phrasePaiement(suiviPaiement([], AUJ, false)), '');
 });
 
-test('point du jour : seuls les changements du jour déclenchent un envoi hors lundi', () => {
-  const ev = evenementsDuJour(
+test('alertes : un client par ligne, le plus urgent d’abord, les clients à jour absents', () => {
+  const client = (id, nom) => ({ client_id: id, client_nom: nom });
+  const liste = alertes(
     [
-      loyer('2026-12-07'), // passe en retard aujourd'hui
-      loyer('2026-11-07'), // passe en retard important aujourd'hui (31 j)
-      loyer('2026-12-15'), // entre dans la fenêtre d'alerte (J-7)
-      loyer('2026-12-06'), // déjà en retard hier : rien de neuf
-      loyer('2026-12-07', 'payee'), // réglé : ignoré
+      { ...loyer('2026-12-12'), ...client('c1', 'Proche') },
+      { ...loyer('2026-12-01'), ...client('c2', 'Retard') },
+      { ...loyer('2026-11-30'), ...client('c2', 'Retard') },
+      { ...loyer('2026-10-31'), ...client('c3', 'Grave') },
+      { ...loyer('2026-11-30', 'payee'), ...client('c4', 'À jour') },
+      { ...loyer('2027-01-31'), ...client('c5', 'Lointain') },
     ],
     AUJ,
   );
-  assert.deepEqual(ev, { passesEnRetard: 1, passesEnRetardGrave: 1, entresEnAlerte: 1 });
-});
-
-test('lundi, d’après la date parisienne et non le fuseau du serveur', () => {
-  assert.equal(estLundi('2026-12-07'), true);
-  assert.equal(estLundi('2026-12-08'), false);
+  assert.deepEqual(
+    liste.map((a) => [a.nom, a.etat]),
+    [
+      ['Grave', 'retard_grave'],
+      ['Retard', 'retard'],
+      ['Proche', 'proche'],
+    ],
+  );
+  assert.match(liste[1].texte, /^158,00\s€ · 8 j de retard$/);
 });
 
 test('tranches : un acompte réduit le reste dû mais ne rend pas le client à jour', () => {
@@ -148,7 +155,7 @@ test('tranches : un acompte réduit le reste dû mais ne rend pas le client à j
   assert.equal(s.partiels, 1);
   assert.equal(s.acomptesCents, 4000);
   assert.equal(s.dernierReglement, '2026-12-03');
-  assert.match(phrasePaiement(s, AUJ), /^1 loyer impayé · reste 39,00\s€ · 40,00\s€ déjà reçus · échu depuis 8 jours/);
+  assert.match(phrasePaiement(s), /^39,00\s€ · 8 j de retard/);
 });
 
 test('tranches : l’échéance proche affiche ce qu’il reste, pas le loyer entier', () => {
