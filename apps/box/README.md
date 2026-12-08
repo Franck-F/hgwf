@@ -249,8 +249,9 @@ La base tient trois règles :
   la ressaisit.
 
 Les loyers payés avant la migration n'ont pas de tranche : ils restent payés en
-totalité. **Tant que la migration 006 n'est pas appliquée**, l'application
-fonctionne mais n'accepte qu'un règlement en totalité.
+totalité. La migration 006 est appliquée en production depuis le 08/12/2026
+(SQL Editor) ; sur une base qui ne l'a pas, l'application n'accepte qu'un
+règlement en totalité.
 
 Migration vérifiée le 08/12/2026 sur un Postgres local (PGlite) : solde
 automatique, refus du dépassement, du loyer payé ou annulé, retrait qui rouvre le
@@ -330,9 +331,7 @@ Les boutons de l'écran Loyers (générer, relancer) appellent le même code.
 
 ## Reste à faire
 
-1. Appliquer `db/006_reglements_en_tranches.sql` dans Supabase (SQL Editor),
-   pour activer le règlement par tranches.
-2. Trancher qui facture, et par quelle plateforme agréée avant le 01/09/2027.
-3. Activer la protection contre les mots de passe compromis dans Supabase
+1. Trancher qui facture, et par quelle plateforme agréée avant le 01/09/2027.
+2. Activer la protection contre les mots de passe compromis dans Supabase
    (*Authentication → Policies*) — signalée par le linter depuis le passage au
    mot de passe.
